@@ -14,6 +14,86 @@ import {
 import { db, EventData, FrameTemplate, SlotBox } from "@/lib/firebase";
 
 export default function SuperAdminPage() {
+  const [isUnlocked, setIsUnlocked] = React.useState(false);
+  const [passInput, setPassInput] = React.useState("");
+  const [passError, setPassError] = React.useState("");
+
+  React.useEffect(() => {
+    try {
+      if (sessionStorage.getItem("kisah_admin_unlocked") === "true") {
+        setIsUnlocked(true);
+      }
+    } catch {}
+  }, []);
+
+  const handleUnlock = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passInput.trim() === "210906") {
+      setIsUnlocked(true);
+      setPassError("");
+      try {
+        sessionStorage.setItem("kisah_admin_unlocked", "true");
+      } catch {}
+    } else {
+      setPassError("Password salah. Silakan coba lagi.");
+    }
+  };
+
+  if (!isUnlocked) {
+    return (
+      <main className="min-h-screen paper-grain text-[#1C1917] flex items-center justify-center p-5 select-none">
+        <form
+          onSubmit={handleUnlock}
+          className="w-full max-w-sm bg-white/80 backdrop-blur-xl p-6 sm:p-7 rounded-[32px] border border-[#C6B18E]/50 shadow-2xl space-y-5 text-center overflow-hidden"
+        >
+          <div className="space-y-1">
+            <p className="text-[10px] uppercase tracking-[0.26em] text-[#8C7A63]">
+              Akses Terbatas
+            </p>
+            <h1 className="text-2xl font-semibold text-[#1C1917]">Admin Panel</h1>
+            <p className="text-xs text-[#786D5F]">
+              Masukkan password untuk mengelola acara &amp; bingkai.
+            </p>
+          </div>
+
+          <div className="bg-[#FAF8F4] px-4 py-3 rounded-2xl border border-[#C6B18E]/40 text-left">
+            <label className="block text-[10px] uppercase tracking-[0.2em] text-[#8C7A63] mb-1">
+              Password Admin
+            </label>
+            <input
+              type="password"
+              inputMode="numeric"
+              value={passInput}
+              onChange={(e) => {
+                setPassInput(e.target.value);
+                if (passError) setPassError("");
+              }}
+              placeholder="••••••"
+              style={{ caretColor: "#1C1917" }}
+              className="w-full bg-transparent text-base tracking-[0.25em] text-[#1C1917] focus:outline-none"
+              autoFocus
+            />
+          </div>
+
+          {passError && (
+            <p className="text-xs text-[#7F2933] font-medium">{passError}</p>
+          )}
+
+          <button
+            type="submit"
+            className="w-full py-3.5 bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-wider rounded-full shadow-lg hover:opacity-90 transition cursor-pointer"
+          >
+            Masuk Admin
+          </button>
+        </form>
+      </main>
+    );
+  }
+
+  return <AdminDashboardContent />;
+}
+
+function AdminDashboardContent() {
   const [events, setEvents] = useState<EventData[]>([]);
   const [frames, setFrames] = useState<FrameTemplate[]>([]);
 

@@ -38,7 +38,7 @@ interface WallAlbumCard {
   isMine: boolean;
 }
 
-const MAX_FRAME_SESSIONS = 1;
+const MAX_FRAME_SESSIONS = 5;
 const MAX_MOMENT_SESSIONS = 5;
 
 const CLUSTER_TILTS = [
@@ -260,7 +260,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
   const handleOpenFrameBooth = () => {
     if (isFrameLimitReached) {
-      alert("Kuota Photobooth Frame (1x) Anda untuk acara ini sudah terpakai.");
+      alert(`Kuota Photobooth Frame (${MAX_FRAME_SESSIONS}x) Anda untuk acara ini sudah terpakai.`);
       return;
     }
     setActiveMode("frame");
@@ -271,7 +271,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
   const handleOpenMomentCam = () => {
     if (isMomentLimitReached) {
-      alert("Kuota Share Moment (5 foto) Anda untuk acara ini sudah terpakai.");
+      alert(`Kuota Share Moment (${MAX_MOMENT_SESSIONS} foto) Anda untuk acara ini sudah terpakai.`);
       return;
     }
     setActiveMode("moment");
@@ -499,6 +499,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
         isWallHome ? "h-screen w-screen overflow-hidden" : "min-h-screen"
       }`}
     >
+      {/* Foto Prewedding Murni Tanpa Overlay Warna */}
       {hasBgPhoto && event.bg_photo_url && (
         <div className="fixed inset-0 z-0 pointer-events-none">
           <img
@@ -506,51 +507,44 @@ export default function GuestExperience({ event, customFrames }: Props) {
             alt={event.couple_name}
             className="w-full h-full object-cover"
           />
-          <div
-            className={`absolute inset-0 transition-colors duration-700 ${
-              isDarkBg
-                ? "bg-black/48 backdrop-blur-[1.5px]"
-                : "bg-[#F9F7F3]/74 backdrop-blur-[1.5px]"
-            }`}
-          />
         </div>
       )}
 
       <main
-        className={`relative z-10 flex flex-col justify-between px-3 sm:px-8 pt-5 max-w-6xl mx-auto ${
+        className={`relative z-10 flex flex-col justify-between px-4 sm:px-8 pt-5 max-w-6xl mx-auto ${
           isWallHome ? "h-screen pb-32 overflow-hidden" : "min-h-screen pb-12"
         } ${isDarkBg ? "text-[#FAF8F4]" : "text-[#1C1917]"}`}
       >
         {isInAppBrowser && (
-          <div className="mb-2 px-4 py-2 rounded-2xl bg-black/55 backdrop-blur-xl border border-white/35 text-white text-[11px] text-center max-w-md mx-auto shadow-lg shrink-0">
+          <div className="mb-2 px-4 py-2 rounded-2xl bg-black/60 backdrop-blur-xl border border-white/40 text-white text-[11px] text-center max-w-md mx-auto shadow-lg shrink-0 break-words">
             Ketuk ikon titik tiga di pojok kanan atas lalu pilih{" "}
             <span className="underline">Buka di Browser</span> agar kamera aktif.
           </div>
         )}
 
-        <header className="text-center space-y-0.5 shrink-0">
+        <header className="text-center space-y-0.5 shrink-0 px-2">
           <p
-            className={`text-[9px] sm:text-[11px] tracking-[0.28em] uppercase ${
+            className={`text-[9px] sm:text-[11px] tracking-[0.26em] uppercase truncate ${
               isDarkBg
-                ? "text-white/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]"
-                : "text-[#786D5F] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)]"
+                ? "text-white drop-shadow-[0_1px_5px_rgba(0,0,0,0.9)]"
+                : "text-[#1C1917] drop-shadow-[0_1px_4px_rgba(255,255,255,0.95)]"
             }`}
           >
             {event.event_date} — {event.venue}
           </p>
           <h1
             onClick={() => setView("home")}
-            className={`text-2xl sm:text-4xl font-semibold tracking-tight cursor-pointer hover:opacity-80 transition ${
+            className={`text-2xl sm:text-4xl font-semibold tracking-tight cursor-pointer hover:opacity-80 transition truncate ${
               isDarkBg
-                ? "text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.75)]"
-                : "text-[#1C1917] drop-shadow-[0_1px_6px_rgba(255,255,255,0.95)]"
+                ? "text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]"
+                : "text-[#1C1917] drop-shadow-[0_1px_8px_rgba(255,255,255,0.95)]"
             }`}
           >
             {event.couple_name}
           </h1>
           <div
             className={`w-10 h-px mx-auto mt-1.5 ${
-              isDarkBg ? "bg-white/35" : "bg-[#B59A72]/60"
+              isDarkBg ? "bg-white/60" : "bg-[#B59A72]/70"
             }`}
           />
         </header>
@@ -561,11 +555,11 @@ export default function GuestExperience({ event, customFrames }: Props) {
           }`}
         >
           {view === "home" && (
-            <section className="animate-enter w-full h-full flex items-center justify-center">
+            <section className="animate-enter w-full h-full flex items-center justify-center px-2">
               {groupedCards.length === 0 ? (
-                <div className="text-center py-10 px-6 max-w-sm mx-auto space-y-2 bg-black/35 backdrop-blur-xl rounded-[32px] border border-white/40 text-white shadow-xl">
-                  <p className="text-base font-medium">Dinding Kenangan Masih Kosong</p>
-                  <p className="text-xs opacity-80">
+                <div className="text-center py-8 px-6 max-w-sm w-full mx-auto space-y-2 bg-black/45 backdrop-blur-xl rounded-[32px] border border-white/45 text-white shadow-xl overflow-hidden">
+                  <p className="text-base font-medium break-words">Dinding Kenangan Masih Kosong</p>
+                  <p className="text-xs opacity-85 break-words leading-relaxed">
                     Ketuk tombol Frame atau Moment di bawah untuk mulai mengabadikan momen.
                   </p>
                 </div>
@@ -632,8 +626,8 @@ export default function GuestExperience({ event, customFrames }: Props) {
                                 )}
                               </div>
 
-                              <div className="absolute bottom-1 left-1.5 right-1.5 flex items-end justify-between gap-1">
-                                <p className="text-[9px] font-semibold text-white truncate drop-shadow">
+                              <div className="absolute bottom-1 left-1.5 right-1.5 flex items-end justify-between gap-1 min-w-0">
+                                <p className="text-[9px] font-semibold text-white truncate drop-shadow min-w-0">
                                   {card.guest_name}
                                 </p>
 
@@ -686,16 +680,16 @@ export default function GuestExperience({ event, customFrames }: Props) {
             </div>
           )}
 
-          {/* POP-UP TANDA TANGAN TAMU (TRANSPARAN OUTLINE ROUNDED + TOMBOL & ASET BERWARNA) */}
+          {/* POP-UP TANDA TANGAN TAMU */}
           {view === "voice" && (
-            <section className="space-y-5 animate-enter max-w-md w-full mx-auto bg-black/45 backdrop-blur-xl text-white p-6 sm:p-7 rounded-[32px] border border-white/40 shadow-2xl">
-              <div className="text-center space-y-0.5">
-                <p className="text-[10px] uppercase tracking-[0.25em] text-white/75">
+            <section className="space-y-5 animate-enter max-w-md w-full mx-auto bg-black/45 backdrop-blur-xl text-white p-5 sm:p-7 rounded-[32px] border border-white/40 shadow-2xl overflow-hidden">
+              <div className="text-center space-y-0.5 min-w-0">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-white/75 truncate">
                   {activeMode === "frame"
                     ? "Photobooth Edition"
                     : `Share Moment (${pendingPhotos.length} Foto)`}
                 </p>
-                <h2 className="text-xl font-semibold">Tanda Tangan Tamu</h2>
+                <h2 className="text-xl font-semibold truncate">Tanda Tangan Tamu</h2>
               </div>
 
               <div className="flex justify-center gap-2.5 overflow-x-auto py-1">
@@ -710,8 +704,8 @@ export default function GuestExperience({ event, customFrames }: Props) {
               </div>
 
               <div className="space-y-4">
-                <div className="bg-white/15 px-4 py-3 rounded-2xl border border-white/30">
-                  <label className="block text-[10px] uppercase tracking-[0.2em] text-white/75 mb-1">
+                <div className="bg-white/15 px-4 py-3 rounded-2xl border border-white/30 overflow-hidden">
+                  <label className="block text-[10px] uppercase tracking-[0.18em] text-white/75 mb-1 truncate">
                     Nama Pengirim *
                   </label>
                   <input
@@ -724,8 +718,8 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   />
                 </div>
 
-                <div className="bg-white/15 px-4 py-3 rounded-2xl border border-white/30">
-                  <label className="block text-[10px] uppercase tracking-[0.2em] text-white/75 mb-1">
+                <div className="bg-white/15 px-4 py-3 rounded-2xl border border-white/30 overflow-hidden">
+                  <label className="block text-[10px] uppercase tracking-[0.18em] text-white/75 mb-1 truncate">
                     Pesan &amp; Kesan (Opsional)
                   </label>
                   <input
@@ -739,8 +733,8 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   />
                 </div>
 
-                <div className="p-4 bg-white/10 rounded-2xl border border-white/30 text-center space-y-2.5">
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-white/75">
+                <div className="p-4 bg-white/10 rounded-2xl border border-white/30 text-center space-y-2.5 overflow-hidden">
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/75 truncate">
                     Pesan Suara (Opsional • Maks 15d)
                   </p>
 
@@ -748,10 +742,10 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     <button
                       type="button"
                       onClick={startRecording}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-[#1C1917] font-medium rounded-full text-xs shadow hover:opacity-90 transition cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white text-[#1C1917] font-medium rounded-full text-xs shadow hover:opacity-90 transition cursor-pointer max-w-full"
                     >
-                      <IconMic className="w-3.5 h-3.5" />
-                      <span>Rekam Ucapan Suara</span>
+                      <IconMic className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Rekam Ucapan Suara</span>
                     </button>
                   )}
 
@@ -794,7 +788,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 </div>
 
                 {uploadError && (
-                  <p className="text-xs text-[#FCA5A5] text-center">{uploadError}</p>
+                  <p className="text-xs text-[#FCA5A5] text-center break-words">{uploadError}</p>
                 )}
 
                 <div className="flex gap-2.5 pt-1">
@@ -803,7 +797,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     onClick={() =>
                       setView(activeMode === "frame" ? "frame-booth" : "moment-cam")
                     }
-                    className="w-1/3 py-3 bg-white text-[#1C1917] font-medium text-xs rounded-full shadow cursor-pointer"
+                    className="w-1/3 py-3 px-2 bg-white text-[#1C1917] font-medium text-xs rounded-full shadow cursor-pointer truncate"
                   >
                     Ulang
                   </button>
@@ -811,7 +805,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     type="button"
                     disabled={isUploading}
                     onClick={handlePublishMemory}
-                    className="w-2/3 py-3 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg disabled:opacity-50 cursor-pointer"
+                    className="w-2/3 py-3 px-3 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg disabled:opacity-50 cursor-pointer truncate"
                   >
                     {isUploading ? "Menyimpan..." : "Tempel ke Dinding"}
                   </button>
@@ -820,15 +814,15 @@ export default function GuestExperience({ event, customFrames }: Props) {
             </section>
           )}
 
-          {/* POP-UP HASIL TERSIMPAN (TRANSPARAN OUTLINE ROUNDED + TOMBOL & ASET BERWARNA) */}
+          {/* POP-UP HASIL TERSIMPAN */}
           {view === "result" && (
-            <section className="text-center space-y-5 animate-enter max-w-md w-full mx-auto bg-black/45 backdrop-blur-xl text-white p-6 sm:p-7 rounded-[32px] border border-white/40 shadow-2xl">
-              <div className="space-y-1">
-                <p className="text-[10px] uppercase tracking-[0.25em] text-white/75">
+            <section className="text-center space-y-5 animate-enter max-w-md w-full mx-auto bg-black/45 backdrop-blur-xl text-white p-5 sm:p-7 rounded-[32px] border border-white/40 shadow-2xl overflow-hidden">
+              <div className="space-y-1 min-w-0">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-white/75 truncate">
                   Tersimpan di Dinding Kenangan
                 </p>
-                <h2 className="text-2xl font-semibold">Terima Kasih, {guestName}</h2>
-                <p className="text-xs text-white/80">
+                <h2 className="text-2xl font-semibold truncate">Terima Kasih, {guestName}</h2>
+                <p className="text-xs text-white/80 truncate">
                   Frame: {usedFrameCount}/{MAX_FRAME_SESSIONS} • Share Moment:{" "}
                   {usedMomentCount}/{MAX_MOMENT_SESSIONS}
                 </p>
@@ -845,20 +839,20 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 ))}
               </div>
 
-              <div className="flex flex-col gap-2.5 max-w-xs mx-auto">
+              <div className="flex flex-col gap-2.5 max-w-xs w-full mx-auto">
                 {pendingPhotos[0] && (
                   <>
                     <button
                       type="button"
                       onClick={() => downloadToDevice(pendingPhotos[0])}
-                      className="w-full py-3.5 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg cursor-pointer"
+                      className="w-full py-3.5 px-4 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg cursor-pointer truncate"
                     >
                       Simpan ke Galeri
                     </button>
                     <button
                       type="button"
                       onClick={() => shareToSocial(pendingPhotos[0])}
-                      className="w-full py-3 bg-white text-[#1C1917] text-xs font-semibold rounded-full shadow cursor-pointer"
+                      className="w-full py-3 px-4 bg-white text-[#1C1917] text-xs font-semibold rounded-full shadow cursor-pointer truncate"
                     >
                       Bagikan Foto
                     </button>
@@ -867,10 +861,10 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 <button
                   type="button"
                   onClick={() => setView("home")}
-                  className="inline-flex items-center justify-center gap-1.5 text-xs text-white/85 pt-2 underline cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 text-xs text-white/85 pt-2 underline cursor-pointer max-w-full"
                 >
-                  <IconArrowLeft className="w-3 h-3" />
-                  <span>Kembali ke Dinding Kenangan</span>
+                  <IconArrowLeft className="w-3 h-3 shrink-0" />
+                  <span className="truncate">Kembali ke Dinding Kenangan</span>
                 </button>
               </div>
             </section>
@@ -879,19 +873,19 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
         {/* DUA TOMBOL TERPISAH (FRAME & MOMENT) MENGAMBANG AGAK NAIK KE TENGAH */}
         {view === "home" && (
-          <div className="fixed bottom-12 sm:bottom-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 select-none">
-            {/* Tombol Mandiri 1: Photobooth Frame */}
+          <div className="fixed bottom-12 sm:bottom-14 left-1/2 -translate-x-1/2 z-50 flex items-center justify-center gap-3 sm:gap-4 px-4 max-w-full select-none">
+            {/* Tombol Mandiri 1: Photobooth Frame (Maksimal 5 Sesi) */}
             <button
               type="button"
               onClick={handleOpenFrameBooth}
               aria-label="Photobooth Frame"
-              className={`group relative flex items-center gap-2.5 pl-2.5 pr-5 py-2 rounded-full shadow-[0_18px_45px_rgba(0,0,0,0.35)] backdrop-blur-xl border transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 ${
+              className={`group relative flex items-center gap-2.5 pl-2.5 pr-4 sm:pr-5 py-2 rounded-full shadow-[0_18px_45px_rgba(0,0,0,0.35)] backdrop-blur-xl border transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 shrink-0 ${
                 isFrameLimitReached
                   ? "opacity-50 bg-[#1C1917] text-white border-white/30"
                   : "bg-[#1C1917] text-[#FAF8F4] border-white/35"
               }`}
             >
-              <span className="relative w-10 h-10 rounded-full bg-[#C6B18E] text-[#1C1917] flex items-center justify-center transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
+              <span className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#C6B18E] text-[#1C1917] flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
                 {!isFrameLimitReached && (
                   <span className="absolute inset-0 rounded-full bg-[#C6B18E]/45 animate-ping pointer-events-none" />
                 )}
@@ -905,18 +899,18 @@ export default function GuestExperience({ event, customFrames }: Props) {
               </div>
             </button>
 
-            {/* Tombol Mandiri 2: Share Moment */}
+            {/* Tombol Mandiri 2: Share Moment (Maksimal 5 Foto) */}
             <button
               type="button"
               onClick={handleOpenMomentCam}
               aria-label="Share Moment"
-              className={`group relative flex items-center gap-2.5 pl-2.5 pr-5 py-2 rounded-full shadow-[0_18px_45px_rgba(0,0,0,0.35)] backdrop-blur-xl border transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 ${
+              className={`group relative flex items-center gap-2.5 pl-2.5 pr-4 sm:pr-5 py-2 rounded-full shadow-[0_18px_45px_rgba(0,0,0,0.35)] backdrop-blur-xl border transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 shrink-0 ${
                 isMomentLimitReached
                   ? "opacity-50 bg-white text-[#1C1917] border-[#1C1917]/20"
                   : "bg-white text-[#1C1917] border-[#1C1917]/25"
               }`}
             >
-              <span className="relative w-10 h-10 rounded-full bg-[#1C1917] text-[#FAF8F4] flex items-center justify-center transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
+              <span className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#1C1917] text-[#FAF8F4] flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
                 <IconCamera className="w-4 h-4 relative z-10" />
               </span>
               <div className="text-left leading-tight">
@@ -929,7 +923,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
           </div>
         )}
 
-        {/* POP-UP DETAIL GAMBAR TRANSPARAN DENGAN OUTLINE ROUNDED (TOMBOL & ASET TETAP BERWARNA) */}
+        {/* POP-UP DETAIL GAMBAR TRANSPARAN DENGAN OUTLINE ROUNDED */}
         {selectedAlbum && selectedAlbum.items.length > 0 && (
           <div
             onClick={() => setSelectedAlbumKey(null)}
@@ -937,12 +931,12 @@ export default function GuestExperience({ event, customFrames }: Props) {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-black/40 backdrop-blur-xl text-white max-w-md w-full p-6 rounded-[32px] space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.45)] border border-white/45 max-h-[90vh] overflow-y-auto"
+              className="bg-black/40 backdrop-blur-xl text-white max-w-md w-full p-5 sm:p-6 rounded-[32px] space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.45)] border border-white/45 max-h-[90vh] overflow-y-auto overflow-x-hidden"
             >
-              <div className="flex justify-between items-center border-b border-white/20 pb-3">
-                <div>
-                  <p className="text-base font-semibold">{selectedAlbum.guest_name}</p>
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-white/75">
+              <div className="flex justify-between items-center gap-2 border-b border-white/20 pb-3 min-w-0">
+                <div className="min-w-0">
+                  <p className="text-base font-semibold truncate">{selectedAlbum.guest_name}</p>
+                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/75 truncate">
                     {selectedAlbum.memory_type === "moment"
                       ? `Galeri Share Moment (${selectedAlbum.items.length} Foto)`
                       : "Photobooth Frame"}
@@ -951,7 +945,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 <button
                   type="button"
                   onClick={() => setSelectedAlbumKey(null)}
-                  className="px-4 py-1.5 bg-white text-[#1C1917] font-semibold text-xs rounded-full shadow hover:opacity-90 transition cursor-pointer"
+                  className="px-4 py-1.5 bg-white text-[#1C1917] font-semibold text-xs rounded-full shadow hover:opacity-90 transition cursor-pointer shrink-0"
                 >
                   Tutup
                 </button>
@@ -1026,7 +1020,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     )}
 
                     {selectedAlbum.wish_note && (
-                      <p className="text-xs text-center text-white bg-white/10 py-2.5 px-4 rounded-2xl border border-white/25">
+                      <p className="text-xs text-center text-white bg-white/10 py-2.5 px-4 rounded-2xl border border-white/25 break-words leading-relaxed">
                         “{selectedAlbum.wish_note}”
                       </p>
                     )}
@@ -1048,7 +1042,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                             `${selectedAlbum.guest_name}-${safeIdx + 1}`
                           )
                         }
-                        className="flex-1 py-2.5 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow cursor-pointer"
+                        className="flex-1 py-2.5 px-3 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow cursor-pointer truncate"
                       >
                         Unduh Foto Ini
                       </button>
@@ -1056,7 +1050,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                         <button
                           type="button"
                           onClick={() => handleDeleteSingleItem(activeItem.id)}
-                          className="px-4 py-2.5 bg-[#7F2933] text-white text-xs font-semibold rounded-full shadow cursor-pointer"
+                          className="px-4 py-2.5 bg-[#7F2933] text-white text-xs font-semibold rounded-full shadow cursor-pointer shrink-0"
                         >
                           Hapus
                         </button>

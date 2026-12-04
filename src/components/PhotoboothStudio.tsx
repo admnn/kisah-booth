@@ -302,7 +302,7 @@ export default function PhotoboothStudio({
      ========================================================================= */
   if (step === "select-frame") {
     return (
-      <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-xl mx-auto">
+      <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-xl w-full mx-auto overflow-hidden">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -447,7 +447,7 @@ export default function PhotoboothStudio({
               <span>Bingkai</span>
             </button>
 
-            <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-widest uppercase font-medium border border-white/20">
+            <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-widest uppercase font-medium border border-white/20 truncate max-w-[46%]">
               {selectedFrame.name} ({shots.length + 1}/{selectedFrame.shotCount})
             </span>
 
@@ -535,7 +535,7 @@ export default function PhotoboothStudio({
     const isLastPose = currentPoseNum >= selectedFrame.shotCount;
 
     return (
-      <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-md mx-auto text-center">
+      <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-md w-full mx-auto text-center overflow-hidden">
         <div className="space-y-0.5">
           <p className="text-[10px] uppercase tracking-[0.25em] text-white/75">
             Konfirmasi Pose {currentPoseNum} dari {selectedFrame.shotCount}
@@ -584,7 +584,7 @@ export default function PhotoboothStudio({
      TAHAP 3: PREVIEW HASIL SUSUNAN LENGKAP (POP-UP TRANSPARAN OUTLINE ROUNDED)
      ========================================================================= */
   return (
-    <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-md mx-auto text-center">
+    <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-md w-full mx-auto text-center overflow-hidden">
       <div className="space-y-0.5">
         <p className="text-[10px] uppercase tracking-[0.25em] text-white/75">
           Langkah 3 / 3 • Preview Susunan
