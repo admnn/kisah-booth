@@ -1,0 +1,683 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  collection,
+  getDocs,
+  addDoc,
+  doc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+} from "firebase/firestore";
+import { db, EventData, FrameTemplate, SlotBox } from "@/lib/firebase";
+
+export default function SuperAdminPage() {
+  const [events, setEvents] = useState<EventData[]>([]);
+  const [frames, setFrames] = useState<FrameTemplate[]>([]);
+
+  // Form Event Baru
+  const [slug, setSlug] = useState("");
+  const [coupleName, setCoupleName] = useState("");
+  const [eventDate, setEventDate] = useState("");
+  const [venue, setVenue] = useState("");
+
+  // Form Custom Canvas & Background
+  const [selectedEventId, setSelectedEventId] = useState("");
+  const [frameName, setFrameName] = useState("");
+  const [layerMode, setLayerMode] = useState<"overlay" | "background">("overlay");
+  const [canvasW, setCanvasW] = useState<number>(900);
+  const [canvasH, setCanvasH] = useState<number>(1802);
+  const [shots, setShots] = useState<number>(3);
+  const [slots, setSlots] = useState<SlotBox[]>([
+    { x: 60, y: 60, w: 780, h: 480 },
+    { x: 60, y: 576, w: 780, h: 480 },
+    { x: 60, y: 1092, w: 780, h: 480 },
+  ]);
+  const [previewUrl, setPreviewUrl] = useState<string>("");
+  const [uploading, setUploading] = useState(false);
+
+  const loadAll = async () => {
+    const snap = await getDocs(collection(db, "events"));
+    const evList = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<EventData, "id">),
+    }));
+    setEvents(evList);
+    const targetId = selectedEventId || (evList[0]?.id ?? "");
+    if (targetId) {
+      setSelectedEventId(targetId);
+      loadFrames(targetId);
+    }
+  };
+
+  const loadFrames = async (eventId: string) => {
+    const qF = query(collection(db, "frames"), where("event_id", "==", eventId));
+    const fSnap = await getDocs(qF);
+    setFrames(
+      fSnap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<FrameTemplate, "id">),
+      }))
+    );
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  const handleShotsChange = (count: number) => {
+    setShots(count);
+    if (count === 1) {
+      setCanvasW(900);
+      setCanvasH(1270);
+      setSlots([{ x: 60, y: 60, w: 780, h: 980 }]);
+    } else if (count === 2) {
+      setCanvasW(900);
+      setCanvasH(1606);
+      setSlots([
+        { x: 60, y: 60, w: 780, h: 640 },
+        { x: 60, y: 736, w: 780, h: 640 },
+      ]);
+    } else {
+      setCanvasW(900);
+      setCanvasH(1802);
+      setSlots([
+        { x: 60, y: 60, w: 780, h: 480 },
+        { x: 60, y: 576, w: 780, h: 480 },
+        { x: 60, y: 1092, w: 780, h: 480 },
+      ]);
+    }
+  };
+
+  const updateSlotField = (idx: number, field: keyof SlotBox, val: number) => {
+    setSlots((prev) =>
+      prev.map((s, i) => (i === idx ? { ...s, [field]: Number(val) || 0 } : s))
+    );
+  };
+
+  const handleFileSelect = (file: File | null) => {
+    if (!file) {
+      setPreviewUrl("");
+      return;
+    }
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target?.result as string;
+      img.onload = () => {
+        const maxDim = 1802;
+        const scale =
+          Math.max(img.width, img.height) > maxDim
+            ? maxDim / Math.max(img.width, img.height)
+            : 1;
+        const finalW = Math.round(img.width * scale);
+        const finalH = Math.round(img.height * scale);
+
+        const c = document.createElement("canvas");
+        c.width = finalW;
+        c.height = finalH;
+        const ctx = c.getContext("2d");
+        ctx?.drawImage(img, 0, 0, finalW, finalH);
+
+        const isPng = file.type === "image/png";
+        const compressed = isPng
+          ? c.toDataURL("image/png")
+          : c.toDataURL("image/jpeg", 0.82);
+        setPreviewUrl(compressed);
+        setCanvasW(finalW);
+        setCanvasH(finalH);
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Upload Foto Prewedding Background & Otomatis Deteksi Kecerahan Gambar
+  const handleUploadPrewedBg = (ev: EventData, file: File | null) => {
+    if (!file) return;
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target?.result as string;
+      img.onload = async () => {
+        const maxW = 1440;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, w, h);
+
+        // Hitung luminansi rata-rata untuk menentukan kontras font (dark vs light)
+        const pixelData = ctx.getImageData(0, 0, w, h).data;
+        let totalLuma = 0;
+        const step = 40;
+        let count = 0;
+        for (let i = 0; i < pixelData.length; i += 4 * step) {
+          const r = pixelData[i];
+          const g = pixelData[i + 1];
+          const b = pixelData[i + 2];
+          totalLuma += 0.299 * r + 0.587 * g + 0.114 * b;
+          count++;
+        }
+        const avgLuma = totalLuma / (count || 1);
+        const detectedTone: "light" | "dark" = avgLuma < 140 ? "dark" : "light";
+
+        const compressedBg = c.toDataURL("image/jpeg", 0.76);
+        if (compressedBg.length > 900000) {
+          alert("Foto terlalu besar. Pilih foto dengan ukuran lebih kecil.");
+          return;
+        }
+
+        await updateDoc(doc(db, "events", ev.id), {
+          bg_photo_url: compressedBg,
+          bg_tone: detectedTone,
+        });
+        loadAll();
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const toggleBgTone = async (ev: EventData) => {
+    const nextTone = ev.bg_tone === "dark" ? "light" : "dark";
+    await updateDoc(doc(db, "events", ev.id), { bg_tone: nextTone });
+    loadAll();
+  };
+
+  const removePrewedBg = async (ev: EventData) => {
+    await updateDoc(doc(db, "events", ev.id), {
+      bg_photo_url: null,
+      bg_tone: "light",
+    });
+    loadAll();
+  };
+
+  const createEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanSlug = slug.toLowerCase().trim().replace(/\s+/g, "-");
+    await addDoc(collection(db, "events"), {
+      slug: cleanSlug,
+      couple_name: coupleName,
+      event_date: eventDate,
+      venue,
+      is_active: true,
+      is_featured: events.length === 0,
+      bg_photo_url: null,
+      bg_tone: "light",
+    });
+    setSlug("");
+    setCoupleName("");
+    setEventDate("");
+    setVenue("");
+    loadAll();
+  };
+
+  const setFeaturedEvent = async (target: EventData) => {
+    for (const ev of events) {
+      await updateDoc(doc(db, "events", ev.id), {
+        is_featured: ev.id === target.id,
+        is_active: ev.id === target.id ? true : ev.is_active,
+      });
+    }
+    loadAll();
+  };
+
+  const toggleEventActive = async (ev: EventData) => {
+    await updateDoc(doc(db, "events", ev.id), {
+      is_active: !ev.is_active,
+    });
+    loadAll();
+  };
+
+  const deleteEvent = async (ev: EventData) => {
+    if (!confirm(`Hapus acara "${ev.couple_name}" secara permanen?`)) return;
+    await deleteDoc(doc(db, "events", ev.id));
+    loadAll();
+  };
+
+  const handleSaveCanvas = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!previewUrl || !selectedEventId) {
+      alert("Pilih file gambar kanvas/background terlebih dahulu.");
+      return;
+    }
+    if (previewUrl.length > 900000) {
+      alert("Ukuran file gambar terlalu besar (>900KB).");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      await addDoc(collection(db, "frames"), {
+        event_id: selectedEventId,
+        name: frameName,
+        shots,
+        canvas_width: canvasW,
+        canvas_height: canvasH,
+        layer_mode: layerMode,
+        overlay_url: previewUrl,
+        slots,
+      });
+
+      setFrameName("");
+      setPreviewUrl("");
+      loadFrames(selectedEventId);
+      alert("Kanvas kustom berhasil disimpan!");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const deleteFrame = async (f: FrameTemplate) => {
+    if (!confirm(`Hapus template "${f.name}"?`)) return;
+    await deleteDoc(doc(db, "frames", f.id));
+    loadFrames(selectedEventId);
+  };
+
+  return (
+    <main className="min-h-screen paper-grain px-6 py-10 max-w-5xl mx-auto space-y-12">
+      <header className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b border-[#1E1C1A]/15 pb-5">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.25em] text-[#7D756B]">
+            Super Admin Control Panel
+          </p>
+          <h1 className="text-3xl sm:text-4xl font-semibold">Manajemen Event &amp; Kanvas</h1>
+        </div>
+        <a
+          href="/"
+          target="_blank"
+          className="px-5 py-2.5 bg-[#1E1C1A] text-[#FAF8F4] text-xs rounded-full"
+        >
+          Buka Halaman Utama (/) ↗
+        </a>
+      </header>
+
+      {/* BAGIAN 1: KELOLA ACARA & FOTO PREWEDDING BACKGROUND */}
+      <section className="p-6 border border-[#1E1C1A]/15 bg-white/85 space-y-6">
+        <div>
+          <h2 className="text-xl font-semibold">1. Acara &amp; Foto Prewedding Latar Dinding</h2>
+          <p className="text-xs text-[#6B645B] mt-1">
+            Unggah foto prewedding untuk menjadi latar dinding kenangan. Warna teks otomatis menyesuaikan kecerahan foto agar selalu kontras.
+          </p>
+        </div>
+
+        <form onSubmit={createEvent} className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+          <input
+            required
+            placeholder="Slug URL (misal: nadya-rama)"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            className="border-b border-[#1E1C1A]/30 py-2 bg-transparent text-sm"
+          />
+          <input
+            required
+            placeholder="Nama Pasangan (misal: Nadya & Rama)"
+            value={coupleName}
+            onChange={(e) => setCoupleName(e.target.value)}
+            className="border-b border-[#1E1C1A]/30 py-2 bg-transparent text-sm"
+          />
+          <input
+            required
+            placeholder="Tanggal (misal: 20 Desember 2026)"
+            value={eventDate}
+            onChange={(e) => setEventDate(e.target.value)}
+            className="border-b border-[#1E1C1A]/30 py-2 bg-transparent text-sm"
+          />
+          <input
+            required
+            placeholder="Lokasi Venue (misal: The Ritz-Carlton)"
+            value={venue}
+            onChange={(e) => setVenue(e.target.value)}
+            className="border-b border-[#1E1C1A]/30 py-2 bg-transparent text-sm"
+          />
+          <button
+            type="submit"
+            className="sm:col-span-2 py-3 bg-[#1E1C1A] text-[#FAF8F4] text-xs rounded-full"
+          >
+            + Tambah Acara Baru
+          </button>
+        </form>
+
+        <div className="space-y-4 pt-2">
+          {events.map((ev) => (
+            <div
+              key={ev.id}
+              className={`p-4 border space-y-3 ${
+                ev.is_featured
+                  ? "border-[#1E1C1A] bg-[#FAF8F4]"
+                  : "border-[#1E1C1A]/15 bg-white"
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-lg font-semibold">{ev.couple_name}</p>
+                    {ev.is_featured && (
+                      <span className="px-2.5 py-0.5 bg-[#1E1C1A] text-[#FAF8F4] text-[10px] rounded-full">
+                        Event Utama (/)
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#7D756B]">
+                    /{ev.slug} • {ev.event_date} • {ev.venue}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {!ev.is_featured && (
+                    <button
+                      type="button"
+                      onClick={() => setFeaturedEvent(ev)}
+                      className="px-3.5 py-1.5 bg-[#1E1C1A] text-white rounded-full text-[10px]"
+                    >
+                      Jadikan Event Utama
+                    </button>
+                  )}
+                  <a
+                    href={`/${ev.slug}/dashboard`}
+                    className="px-3.5 py-1.5 border border-[#1E1C1A]/25 rounded-full text-[10px]"
+                  >
+                    Dashboard
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => toggleEventActive(ev)}
+                    className={`px-3.5 py-1.5 rounded-full text-[10px] ${
+                      ev.is_active ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {ev.is_active ? "Aktif" : "Nonaktif"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteEvent(ev)}
+                    className="px-3 py-1.5 bg-[#9E2A3B] text-white rounded-full text-[10px]"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </div>
+
+              {/* Pengaturan Foto Prewedding Background */}
+              <div className="pt-3 border-t border-[#1E1C1A]/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {ev.bg_photo_url && (
+                    <img
+                      src={ev.bg_photo_url}
+                      alt="Prewed BG"
+                      className="w-16 h-12 object-cover border border-[#1E1C1A]/20"
+                    />
+                  )}
+                  <div>
+                    <p className="text-xs font-medium">
+                      Foto Prewedding Latar Dinding:{" "}
+                      <span className="text-[#7D756B]">
+                        {ev.bg_photo_url
+                          ? `Terpasang (Teks ${ev.bg_tone === "dark" ? "Putih Terang" : "Gelap"})`
+                          : "Belum ada"}
+                      </span>
+                    </p>
+                    <label className="inline-block mt-1 px-3 py-1 bg-white border border-[#1E1C1A]/25 text-[11px] cursor-pointer hover:bg-[#1E1C1A] hover:text-white transition">
+                      {ev.bg_photo_url ? "Ganti Foto Prewed" : "+ Upload Foto Prewed"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => handleUploadPrewedBg(ev, e.target.files?.[0] || null)}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {ev.bg_photo_url && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleBgTone(ev)}
+                      className="px-3 py-1 border border-[#1E1C1A]/25 text-[11px] rounded-full"
+                    >
+                      Ubah Kontras Teks ({ev.bg_tone === "dark" ? "Putih" : "Hitam"})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removePrewedBg(ev)}
+                      className="px-3 py-1 text-[#9E2A3B] text-[11px] underline"
+                    >
+                      Hapus BG
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* BAGIAN 2: CUSTOM CANVAS & BACKGROUND STUDIO BUILDER */}
+      <section className="p-6 border border-[#1E1C1A]/15 bg-white/85 space-y-6">
+        <div>
+          <h2 className="text-xl font-semibold">2. Custom Kanvas &amp; Frame Foto</h2>
+          <p className="text-xs text-[#6B645B] mt-1">
+            Unggah desain kanvas PNG/JPG Anda sendiri. Ukuran kanvas dan pratinjau langsung menyesuaikan bentuk aslinya.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <form onSubmit={handleSaveCanvas} className="lg:col-span-7 space-y-4">
+            <div>
+              <label className="block text-[11px] text-[#7D756B] mb-1">
+                Pilih Acara Tujuan
+              </label>
+              <select
+                value={selectedEventId}
+                onChange={(e) => {
+                  setSelectedEventId(e.target.value);
+                  loadFrames(e.target.value);
+                }}
+                className="w-full border border-[#1E1C1A]/25 p-2.5 text-sm bg-white"
+              >
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.couple_name} (/{ev.slug})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[11px] text-[#7D756B] mb-1">
+                  Nama Template Kanvas
+                </label>
+                <input
+                  required
+                  placeholder="Misal: Floral Gold Strip"
+                  value={frameName}
+                  onChange={(e) => setFrameName(e.target.value)}
+                  className="w-full border border-[#1E1C1A]/25 p-2.5 text-sm bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-[#7D756B] mb-1">
+                  Jumlah Pose Foto
+                </label>
+                <select
+                  value={shots}
+                  onChange={(e) => handleShotsChange(Number(e.target.value))}
+                  className="w-full border border-[#1E1C1A]/25 p-2.5 text-sm bg-white"
+                >
+                  <option value={1}>1 Pose Foto</option>
+                  <option value={2}>2 Pose Foto</option>
+                  <option value={3}>3 Pose Foto</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] text-[#7D756B] mb-1">
+                  Mode Lapisan
+                </label>
+                <select
+                  value={layerMode}
+                  onChange={(e) => setLayerMode(e.target.value as "overlay" | "background")}
+                  className="w-full border border-[#1E1C1A]/25 p-2 text-xs bg-white"
+                >
+                  <option value="overlay">Frame PNG di Atas Foto</option>
+                  <option value="background">Background di Bawah Foto</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#7D756B] mb-1">
+                  Lebar Kanvas (px)
+                </label>
+                <input
+                  type="number"
+                  value={canvasW}
+                  onChange={(e) => setCanvasW(Number(e.target.value))}
+                  className="w-full border border-[#1E1C1A]/25 p-2 text-xs bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#7D756B] mb-1">
+                  Tinggi Kanvas (px)
+                </label>
+                <input
+                  type="number"
+                  value={canvasH}
+                  onChange={(e) => setCanvasH(Number(e.target.value))}
+                  className="w-full border border-[#1E1C1A]/25 p-2 text-xs bg-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-[#7D756B] mb-1">
+                File Gambar Kanvas (PNG Transparan / JPG Background)
+              </label>
+              <input
+                required
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => handleFileSelect(e.target.files?.[0] || null)}
+                className="w-full text-xs border border-dashed border-[#1E1C1A]/30 p-3 bg-[#FAF8F4]"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[11px] text-[#7D756B]">
+                Koordinat Kotak Foto (X, Y, Lebar, Tinggi dalam Piksel)
+              </p>
+              {slots.map((slot, idx) => (
+                <div key={idx} className="grid grid-cols-5 gap-2 items-center text-xs">
+                  <span className="font-medium">Pose {idx + 1}:</span>
+                  <input
+                    type="number"
+                    value={slot.x}
+                    onChange={(e) => updateSlotField(idx, "x", Number(e.target.value))}
+                    className="border border-[#1E1C1A]/20 p-1.5 bg-white"
+                  />
+                  <input
+                    type="number"
+                    value={slot.y}
+                    onChange={(e) => updateSlotField(idx, "y", Number(e.target.value))}
+                    className="border border-[#1E1C1A]/20 p-1.5 bg-white"
+                  />
+                  <input
+                    type="number"
+                    value={slot.w}
+                    onChange={(e) => updateSlotField(idx, "w", Number(e.target.value))}
+                    className="border border-[#1E1C1A]/20 p-1.5 bg-white"
+                  />
+                  <input
+                    type="number"
+                    value={slot.h}
+                    onChange={(e) => updateSlotField(idx, "h", Number(e.target.value))}
+                    className="border border-[#1E1C1A]/20 p-1.5 bg-white"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={uploading}
+              className="w-full py-3.5 bg-[#1E1C1A] text-[#FAF8F4] text-xs rounded-full shadow-sm"
+            >
+              {uploading ? "Menyimpan Kanvas..." : "Simpan Kanvas Kustom"}
+            </button>
+          </form>
+
+          {/* Pratinjau Kanvas Tajam Tanpa Kotak Rounded */}
+          <div className="lg:col-span-5 flex flex-col items-center justify-center p-4 bg-[#FAF8F4] border border-[#1E1C1A]/10">
+            <p className="text-[11px] text-[#7D756B] mb-3">
+              Pratinjau Kanvas ({canvasW} × {canvasH} px)
+            </p>
+            <div
+              style={{ aspectRatio: `${canvasW} / ${canvasH}` }}
+              className="relative w-full max-w-[230px] bg-white shadow-lg border border-[#1E1C1A]/20 overflow-hidden"
+            >
+              {previewUrl && layerMode === "background" && (
+                <img src={previewUrl} alt="Preview BG" className="absolute inset-0 w-full h-full object-fill" />
+              )}
+
+              {slots.map((s, i) => (
+                <div
+                  key={i}
+                  style={{
+                    left: `${(s.x / canvasW) * 100}%`,
+                    top: `${(s.y / canvasH) * 100}%`,
+                    width: `${(s.w / canvasW) * 100}%`,
+                    height: `${(s.h / canvasH) * 100}%`,
+                  }}
+                  className="absolute bg-[#1E1C1A]/15 border border-dashed border-[#1E1C1A] flex items-center justify-center text-[10px] font-medium"
+                >
+                  Foto {i + 1}
+                </div>
+              ))}
+
+              {previewUrl && layerMode === "overlay" && (
+                <img src={previewUrl} alt="Preview Overlay" className="absolute inset-0 w-full h-full object-fill pointer-events-none" />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {frames.length > 0 && (
+          <div className="pt-4 border-t border-[#1E1C1A]/10 space-y-3">
+            <h3 className="text-base font-semibold">Kanvas Tersimpan untuk Acara Ini</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              {frames.map((f) => (
+                <div key={f.id} className="p-2.5 border border-[#1E1C1A]/15 bg-[#FAF8F4] space-y-2">
+                  {f.overlay_url && (
+                    <img src={f.overlay_url} alt={f.name} className="w-full h-36 object-contain bg-white" />
+                  )}
+                  <p className="font-medium text-xs truncate">{f.name}</p>
+                  <p className="text-[10px] text-[#7D756B]">
+                    {f.shots} Pose • {f.canvas_width || 900}×{f.canvas_height || 1802}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => deleteFrame(f)}
+                    className="w-full py-1.5 bg-[#9E2A3B] text-white text-[10px] rounded-full"
+                  >
+                    Hapus Kanvas
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
