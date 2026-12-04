@@ -121,7 +121,6 @@ function LiveWallContent() {
     });
   }, [slug]);
 
-  // Deteksi kecerahan foto prewedding agar warna teks & overlay di Live Venue kontras
   useEffect(() => {
     if (!event?.bg_photo_url) {
       setAutoDarkBg(false);
@@ -218,41 +217,34 @@ function LiveWallContent() {
     if (count <= 6) {
       return {
         photoMaxH: "max-h-[30vh]",
-        slotClass: "w-28 sm:w-36 h-[24vh]",
         gapClass: "gap-4 sm:gap-6",
       };
     }
     if (count <= 14) {
       return {
         photoMaxH: "max-h-[22vh]",
-        slotClass: "w-24 sm:w-28 h-[19vh]",
         gapClass: "gap-3 sm:gap-4",
       };
     }
     if (count <= 26) {
       return {
         photoMaxH: "max-h-[16.5vh]",
-        slotClass: "w-20 sm:w-24 h-[15vh]",
         gapClass: "gap-2.5 sm:gap-3",
       };
     }
     if (count <= 42) {
       return {
         photoMaxH: "max-h-[13vh]",
-        slotClass: "w-16 sm:w-20 h-[12vh]",
         gapClass: "gap-2",
       };
     }
     return {
       photoMaxH: "max-h-[10.5vh]",
-      slotClass: "w-14 sm:w-16 h-[10vh]",
       gapClass: "gap-1.5",
     };
   };
 
-  const minSlots = Math.max(albumList.length + (incomingAlbum ? 1 : 0), 10);
-  const emptySlotCount = Math.max(0, minSlots - albumList.length);
-  const sizing = getWallItemSizing(minSlots);
+  const sizing = getWallItemSizing(Math.max(albumList.length, 1));
 
   const qrImageUrl = joinUrl
     ? `https://api.qrserver.com/v1/create-qr-code/?size=360x360&data=${encodeURIComponent(joinUrl)}`
@@ -263,7 +255,7 @@ function LiveWallContent() {
 
   return (
     <main
-      className={`relative h-screen w-screen paper-grain flex flex-col justify-between px-4 sm:px-8 pt-4 pb-28 overflow-hidden select-none ${
+      className={`relative h-screen w-screen paper-grain flex flex-col justify-between px-4 sm:px-8 pt-4 pb-36 overflow-hidden select-none ${
         isDarkBg ? "text-[#FAF8F4]" : "text-[#1C1917]"
       }`}
     >
@@ -307,7 +299,7 @@ function LiveWallContent() {
         </h1>
       </header>
 
-      {/* OVERLAY TENGAH: FOTO/FRAME BARU MUNCUL UTUH DI TENGAH LALU MASUK KE SLOT */}
+      {/* OVERLAY TENGAH: FOTO/FRAME BARU MUNCUL UTUH DI TENGAH */}
       {incomingAlbum && incomingAlbum.items[0] && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs pointer-events-none p-6">
           <div className="animate-center-arrival flex flex-col items-center gap-3">
@@ -326,11 +318,11 @@ function LiveWallContent() {
               />
             </div>
 
-            <div className="px-5 py-2 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs shadow-xl flex items-center gap-2 border border-white/15">
+            <div className="px-5 py-2 rounded-full bg-black/55 backdrop-blur-xl text-white text-xs shadow-xl flex items-center gap-2 border border-white/35">
               <span className="w-1.5 h-1.5 rounded-full bg-[#C6B18E] animate-ping" />
               <span className="font-semibold">{incomingAlbum.guest_name}</span>
               {incomingAlbum.wish_note && (
-                <span className="text-white/80 max-w-xs truncate">
+                <span className="text-white/85 max-w-xs truncate">
                   — “{incomingAlbum.wish_note}”
                 </span>
               )}
@@ -339,135 +331,130 @@ function LiveWallContent() {
         </div>
       )}
 
-      {/* DINDING UTAMA: SETIAP FOTO & FRAME TAMPIL UTUH 100% SEOLAH TERTEMPEL */}
+      {/* DINDING UTAMA CLEAN: TANPA GARIS PUTUS-PUTUS, MURNI FOTO & BINGKAI TAMU */}
       <section className="relative z-10 flex-1 flex items-center justify-center w-full py-2">
-        <div
-          className={`flex flex-wrap justify-center items-center content-center ${sizing.gapClass} max-w-7xl mx-auto w-full`}
-        >
-          {albumList.map((alb) => {
-            const cover = alb.items[0];
-            const isMoment = alb.memory_type === "moment";
-            const isSettling = justSettledKey === alb.groupKey;
+        {albumList.length > 0 && (
+          <div
+            className={`flex flex-wrap justify-center items-center content-center ${sizing.gapClass} max-w-7xl mx-auto w-full`}
+          >
+            {albumList.map((alb) => {
+              const cover = alb.items[0];
+              const isMoment = alb.memory_type === "moment";
+              const isSettling = justSettledKey === alb.groupKey;
 
-            return (
-              <div
-                key={alb.groupKey}
-                className={`relative flex flex-col items-center justify-center shrink-0 transition-all duration-500 ${
-                  isSettling ? "animate-slot-settle z-20" : ""
-                }`}
-              >
-                <div className="relative flex items-center justify-center">
-                  {isMoment && alb.items.length > 1 && alb.items[1] && (
-                    <img
-                      src={alb.items[1].photo_url}
-                      alt=""
-                      className={`absolute ${sizing.photoMaxH} w-auto object-contain rounded-none translate-x-1.5 -translate-y-1.5 rotate-3 opacity-80 shadow-xs pointer-events-none`}
-                    />
-                  )}
-
-                  <img
-                    src={cover.photo_url}
-                    alt={alb.guest_name}
-                    className={`relative z-10 ${sizing.photoMaxH} w-auto object-contain rounded-none shadow-[0_8px_20px_rgba(0,0,0,0.26)] block`}
-                  />
-
-                  {isMoment && alb.items.length > 1 && (
-                    <span className="absolute top-1 right-1 z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#1C1917]/80 text-[#FAF8F4] text-[8px]">
-                      <IconCamera className="w-2 h-2" />
-                      <span>{alb.items.length}</span>
-                    </span>
-                  )}
-                </div>
-
-                <p
-                  className={`text-[9px] font-semibold truncate max-w-[110px] pt-1 text-center ${
-                    isDarkBg
-                      ? "text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]"
-                      : "text-[#1C1917] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)]"
+              return (
+                <div
+                  key={alb.groupKey}
+                  className={`relative flex flex-col items-center justify-center shrink-0 transition-all duration-500 ${
+                    isSettling ? "animate-slot-settle z-20" : ""
                   }`}
                 >
-                  {alb.guest_name}
-                </p>
-              </div>
-            );
-          })}
+                  <div className="relative flex items-center justify-center">
+                    {isMoment && alb.items.length > 1 && alb.items[1] && (
+                      <img
+                        src={alb.items[1].photo_url}
+                        alt=""
+                        className={`absolute ${sizing.photoMaxH} w-auto object-contain rounded-none translate-x-1.5 -translate-y-1.5 rotate-3 opacity-80 shadow-xs pointer-events-none`}
+                      />
+                    )}
 
-          {Array.from({ length: emptySlotCount }).map((_, idx) => (
-            <div
-              key={`empty-slot-${idx}`}
-              className={`${sizing.slotClass} border border-dashed flex items-center justify-center shrink-0 backdrop-blur-[1px] ${
-                isDarkBg
-                  ? "border-white/30 bg-white/10"
-                  : "border-[#C6B18E]/45 bg-white/40"
-              }`}
-            >
-              <span
-                className={`w-1 h-1 rounded-full ${
-                  isDarkBg ? "bg-white/50" : "bg-[#C6B18E]/55"
-                }`}
-              />
-            </div>
-          ))}
-        </div>
-      </section>
+                    <img
+                      src={cover.photo_url}
+                      alt={alb.guest_name}
+                      className={`relative z-10 ${sizing.photoMaxH} w-auto object-contain rounded-none shadow-[0_8px_20px_rgba(0,0,0,0.26)] block`}
+                    />
 
-      {/* DOCK MENGAMBANG TERPUSAT DI TENGAH BAWAH: QR CODE + UCAPAN TAMU JELAS */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[94%] max-w-2xl pointer-events-none">
-        <div className="bg-[#FAF8F4]/95 backdrop-blur-xl rounded-[28px] border border-[#C6B18E]/70 shadow-[0_20px_50px_rgba(0,0,0,0.28)] p-2.5 sm:p-3 flex items-center justify-between gap-3 sm:gap-4 text-[#1C1917]">
-          {qrImageUrl && (
-            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 bg-white p-1.5 pr-3 rounded-2xl border border-[#C6B18E]/40">
-              <img
-                src={qrImageUrl}
-                alt="Scan QR"
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl block"
-              />
-              <div className="text-left leading-tight">
-                <span className="inline-block px-2 py-0.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[8px] uppercase tracking-[0.2em] mb-0.5">
-                  Scan QR
-                </span>
-                <p className="text-xs sm:text-sm font-semibold text-[#1C1917]">
-                  Ikut Berfoto
-                </p>
-                <p className="text-[9px] sm:text-[10px] text-[#786D5F] max-w-[125px] truncate">
-                  {joinUrl.replace(/^https?:\/\//, "")}
-                </p>
-              </div>
-            </div>
-          )}
+                    {isMoment && alb.items.length > 1 && (
+                      <span className="absolute top-1 right-1 z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#1C1917]/80 text-[#FAF8F4] text-[8px]">
+                        <IconCamera className="w-2 h-2" />
+                        <span>{alb.items.length}</span>
+                      </span>
+                    )}
+                  </div>
 
-          <div className="flex-1 min-w-0 pr-2">
-            {activeWish ? (
-              <div
-                key={`${activeWish.groupKey}-${wishIndex}`}
-                className="animate-wish-float text-left space-y-0.5"
-              >
-                <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#C6B18E] shrink-0" />
-                  <p className="text-[9px] uppercase tracking-[0.22em] text-[#8C7A63] font-semibold truncate">
-                    Ucapan Tamu ({(wishIndex % wishEntries.length) + 1}/{wishEntries.length})
+                  <p
+                    className={`text-[9px] font-semibold truncate max-w-[110px] pt-1 text-center ${
+                      isDarkBg
+                        ? "text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]"
+                        : "text-[#1C1917] drop-shadow-[0_1px_2px_rgba(255,255,255,0.9)]"
+                    }`}
+                  >
+                    {alb.guest_name}
                   </p>
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-[#1C1917] truncate">
-                  {activeWish.guest_name}
-                </p>
-                <p className="text-xs sm:text-sm text-[#3D362E] line-clamp-2 leading-snug">
-                  “{activeWish.wish_note}”
-                </p>
-              </div>
-            ) : (
-              <div className="text-left space-y-0.5">
-                <p className="text-[9px] uppercase tracking-[0.22em] text-[#8C7A63] font-semibold">
-                  Dinding Kenangan Digital
-                </p>
-                <p className="text-xs sm:text-sm font-semibold text-[#1C1917]">
-                  Abadikan &amp; Tempel Momen Anda
-                </p>
-                <p className="text-[11px] text-[#786D5F]">
-                  Pindai kode QR di samping untuk berfoto &amp; mengirim ucapan.
-                </p>
-              </div>
-            )}
+              );
+            })}
           </div>
+        )}
+      </section>
+
+      {/* DUA KARTU TERPISAH KIRI & KANAN (GRADIENT TRANSPARAN + OUTLINE ROUNDED, NAIK AGAK KE TENGAH) */}
+      <div className="fixed bottom-12 sm:bottom-14 left-4 sm:left-10 right-4 sm:right-10 z-30 flex items-center justify-between gap-4 pointer-events-none max-w-6xl mx-auto">
+        {/* KIRI: Kartu QR Join (Gradient Transparan + Outline Rounded) */}
+        {qrImageUrl && (
+          <div
+            className={`flex items-center gap-3 p-2.5 pr-4 rounded-[28px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] ${
+              isDarkBg
+                ? "bg-gradient-to-br from-white/25 via-white/10 to-transparent border-white/40 text-white"
+                : "bg-gradient-to-br from-white/65 via-white/30 to-white/10 border-[#1C1917]/25 text-[#1C1917]"
+            }`}
+          >
+            <img
+              src={qrImageUrl}
+              alt="Scan QR"
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl block bg-white p-1 shadow-xs"
+            />
+            <div className="text-left leading-tight">
+              <span className="inline-block px-2 py-0.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[8px] uppercase tracking-[0.2em] mb-0.5">
+                Scan QR
+              </span>
+              <p className="text-xs sm:text-sm font-semibold">Ikut Berfoto</p>
+              <p className="text-[9px] sm:text-[10px] opacity-80 max-w-[130px] truncate">
+                {joinUrl.replace(/^https?:\/\//, "")}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* KANAN: Kartu Pesan & Kesan Tamu (Gradient Transparan + Outline Rounded) */}
+        <div
+          className={`flex-1 max-w-md px-5 py-3 rounded-[28px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] ${
+            isDarkBg
+              ? "bg-gradient-to-bl from-white/25 via-white/10 to-transparent border-white/40 text-white"
+              : "bg-gradient-to-bl from-white/65 via-white/30 to-white/10 border-[#1C1917]/25 text-[#1C1917]"
+          }`}
+        >
+          {activeWish ? (
+            <div
+              key={`${activeWish.groupKey}-${wishIndex}`}
+              className="animate-wish-float text-left space-y-0.5"
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#C6B18E] shrink-0" />
+                <p className="text-[9px] uppercase tracking-[0.22em] opacity-80 font-semibold truncate">
+                  Pesan &amp; Kesan ({(wishIndex % wishEntries.length) + 1}/{wishEntries.length})
+                </p>
+              </div>
+              <p className="text-xs sm:text-sm font-semibold truncate">
+                {activeWish.guest_name}
+              </p>
+              <p className="text-xs sm:text-sm opacity-90 line-clamp-2 leading-snug">
+                “{activeWish.wish_note}”
+              </p>
+            </div>
+          ) : (
+            <div className="text-left space-y-0.5">
+              <p className="text-[9px] uppercase tracking-[0.22em] opacity-80 font-semibold">
+                Pesan &amp; Kesan Tamu
+              </p>
+              <p className="text-xs sm:text-sm font-semibold">
+                Abadikan &amp; Tempel Momen Anda
+              </p>
+              <p className="text-[11px] opacity-80">
+                Pindai QR di kiri untuk berfoto &amp; menulis ucapan.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </main>

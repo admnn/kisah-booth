@@ -63,21 +63,22 @@ export default function PhotoboothStudio({
     [customFrames]
   );
 
-  // Tahap: 1. select-frame (pilih visual bingkai) -> 2. camera (jepret) -> 3. preview (hasil susunan)
-  const [step, setStep] = useState<"select-frame" | "camera" | "preview">("select-frame");
+  // Tahap: select-frame -> camera -> confirm-shot -> preview
+  const [step, setStep] = useState<"select-frame" | "camera" | "confirm-shot" | "preview">("select-frame");
   const [selectedFrame, setSelectedFrame] = useState<FrameOption>(allFrames[0]);
+  const [frameThumbnails, setFrameThumbnails] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (customFrames.length > 0 && selectedFrame.layout !== "custom") {
       setSelectedFrame(allFrames[0]);
     }
   }, [customFrames.length, allFrames, selectedFrame.layout]);
-  const [frameThumbnails, setFrameThumbnails] = useState<Record<string, string>>({});
 
   const [filter, setFilter] = useState<FilterType>("none");
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [timerSec, setTimerSec] = useState<number>(3);
   const [shots, setShots] = useState<string[]>([]);
+  const [pendingShot, setPendingShot] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isFlashing, setIsFlashing] = useState(false);
   const [cameraError, setCameraError] = useState<string>("");
@@ -87,7 +88,6 @@ export default function PhotoboothStudio({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // Render thumbnail visual asli untuk setiap bingkai agar bisa digeser & dipilih langsung
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -172,7 +172,6 @@ export default function PhotoboothStudio({
     return () => stopCamera();
   }, [step, facingMode]);
 
-  // Rasio slot aktif menyesuaikan lubang frame terpilih
   const activeSlotIndex = Math.min(shots.length, selectedFrame.shotCount - 1);
   const activeSlotRatio = React.useMemo(() => {
     if (selectedFrame.layout === "custom" && selectedFrame.slots?.[activeSlotIndex]) {
@@ -229,52 +228,60 @@ export default function PhotoboothStudio({
     return canvas.toDataURL("image/jpeg", 0.92);
   };
 
-  const runCountdown = (seconds: number): Promise<void> =>
-    new Promise((resolve) => {
-      if (seconds <= 0) {
-        resolve();
-        return;
-      }
-      let counter = seconds;
-      setCountdown(counter);
-      const interval = setInterval(() => {
-        counter -= 1;
-        if (counter > 0) {
-          setCountdown(counter);
-        } else {
-          clearInterval(interval);
-          setCountdown(null);
-          resolve();
-        }
-      }, 1000);
-    });
+  // Jepret SATU pose lalu masuk ke tahap konfirmasi per-pose
+  const handleSingleShotShutter = () => {
+    if (countdown !== null) return;
 
-  const handleStartBoothSequence = async () => {
-    setShots([]);
-    const capturedList: string[] = [];
-
-    for (let i = 0; i < selectedFrame.shotCount; i++) {
-      await runCountdown(timerSec);
+    const executeSnap = () => {
       const shot = captureSingleFrame();
       if (shot) {
-        capturedList.push(shot);
-        setShots([...capturedList]);
+        setPendingShot(shot);
+        stopCamera();
+        setStep("confirm-shot");
       }
-      if (i < selectedFrame.shotCount - 1) {
-        await new Promise((r) => setTimeout(r, 850));
-      }
+    };
+
+    if (timerSec <= 0) {
+      executeSnap();
+      return;
     }
 
+    let counter = timerSec;
+    setCountdown(counter);
+    const interval = setInterval(() => {
+      counter -= 1;
+      if (counter > 0) {
+        setCountdown(counter);
+      } else {
+        clearInterval(interval);
+        setCountdown(null);
+        executeSnap();
+      }
+    }, 1000);
+  };
+
+  // Konfirmasi pose saat ini: simpan ke daftar, lalu lanjut pose berikutnya atau susun hasil akhir
+  const handleConfirmCurrentShot = async () => {
+    if (!pendingShot) return;
+    const updatedShots = [...shots, pendingShot];
+    setShots(updatedShots);
+    setPendingShot(null);
+
+    if (updatedShots.length < selectedFrame.shotCount) {
+      setStep("camera");
+      return;
+    }
+
+    // Semua pose selesai -> susun ke dalam frame
     setIsComposing(true);
     try {
-      const imgElements = await Promise.all(capturedList.map(loadImage));
+      const imgElements = await Promise.all(updatedShots.map(loadImage));
       const finalDataUrl = await composePhotoboothResult(
         selectedFrame,
         imgElements,
         { coupleName, eventDate, venue }
       );
       setComposedResultUrl(finalDataUrl);
-      stopCamera();
       setStep("preview");
     } catch (err: unknown) {
       alert("Gagal menyusun bingkai: " + (err instanceof Error ? err.message : ""));
@@ -283,36 +290,40 @@ export default function PhotoboothStudio({
     }
   };
 
+  const handleRetakeCurrentShot = () => {
+    setPendingShot(null);
+    setStep("camera");
+  };
+
   const isBusy = countdown !== null || isComposing;
 
   /* =========================================================================
-     TAHAP 1: PILIH BINGKAI VISUAL (BISA DIGESER & LANGSUNG PREVIEW BINGKAINYA)
+     TAHAP 1: PILIH BINGKAI VISUAL (POP-UP TRANSPARAN OUTLINE ROUNDED)
      ========================================================================= */
   if (step === "select-frame") {
     return (
-      <div className="space-y-4 bg-[#FAF8F4]/95 backdrop-blur-xl p-5 sm:p-6 rounded-[28px] border border-[#C6B18E]/45 shadow-2xl animate-enter text-[#1C1917] max-w-xl mx-auto">
+      <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-xl mx-auto">
         <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#1C1917]/20 text-xs hover:bg-black/5 transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#1C1917] text-xs font-medium shadow hover:opacity-90 transition cursor-pointer"
           >
             <IconArrowLeft className="w-3.5 h-3.5" />
             <span>Kembali</span>
           </button>
           <div className="text-right">
-            <p className="text-[9px] uppercase tracking-[0.24em] text-[#8C7A63]">
+            <p className="text-[9px] uppercase tracking-[0.24em] text-white/75">
               Langkah 1 / 3
             </p>
             <h2 className="text-base sm:text-lg font-semibold">Pilih Bingkai Foto</h2>
           </div>
         </div>
 
-        <p className="text-xs text-center text-[#786D5F]">
-          Geser ke samping untuk melihat desain bingkai, lalu ketuk untuk mulai berfoto
+        <p className="text-xs text-center text-white/80">
+          Geser ke samping untuk melihat desain bingkai, lalu ketuk untuk memilih
         </p>
 
-        {/* Carousel Bingkai Visual yang Bisa Digeser */}
         <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory py-3 px-2 items-center">
           {allFrames.map((frame) => {
             const isSelected = selectedFrame.id === frame.id;
@@ -322,10 +333,10 @@ export default function PhotoboothStudio({
               <div
                 key={frame.id}
                 onClick={() => setSelectedFrame(frame)}
-                className={`snap-center shrink-0 w-44 sm:w-48 p-3 rounded-2xl border transition-all duration-300 cursor-pointer flex flex-col items-center gap-2.5 ${
+                className={`snap-center shrink-0 w-44 sm:w-48 p-3 rounded-[24px] border transition-all duration-300 cursor-pointer flex flex-col items-center gap-2.5 ${
                   isSelected
-                    ? "bg-white border-[#1C1917] ring-2 ring-[#1C1917]/20 scale-[1.03] shadow-xl"
-                    : "bg-white/65 border-[#C6B18E]/40 opacity-80 hover:opacity-100"
+                    ? "bg-white/25 border-white ring-2 ring-white/50 scale-[1.03] shadow-xl"
+                    : "bg-white/10 border-white/25 opacity-80 hover:opacity-100"
                 }`}
               >
                 <div className="h-52 w-full flex items-center justify-center">
@@ -336,17 +347,17 @@ export default function PhotoboothStudio({
                       className="max-h-52 w-auto object-contain rounded-none shadow-md block"
                     />
                   ) : (
-                    <div className="w-32 h-44 bg-[#EAE4D9] animate-pulse flex items-center justify-center text-[10px] text-[#8C7A63]">
+                    <div className="w-32 h-44 bg-white/15 animate-pulse flex items-center justify-center text-[10px] text-white/75">
                       Memuat...
                     </div>
                   )}
                 </div>
 
                 <div className="text-center w-full">
-                  <p className="text-xs font-semibold text-[#1C1917] truncate">
+                  <p className="text-xs font-semibold text-white truncate">
                     {frame.name}
                   </p>
-                  <p className="text-[10px] text-[#8C7A63]">
+                  <p className="text-[10px] text-white/75">
                     {frame.shotCount} Pose Foto
                   </p>
                 </div>
@@ -359,9 +370,10 @@ export default function PhotoboothStudio({
           type="button"
           onClick={() => {
             setShots([]);
+            setPendingShot(null);
             setStep("camera");
           }}
-          className="w-full py-3.5 bg-[#1C1917] text-[#FAF8F4] text-xs font-medium rounded-full shadow-md inline-flex items-center justify-center gap-2 hover:opacity-90 transition cursor-pointer"
+          className="w-full py-3.5 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-2 hover:opacity-90 transition cursor-pointer"
         >
           <IconCamera className="w-4 h-4" />
           <span>Gunakan Bingkai Ini &amp; Buka Kamera</span>
@@ -372,14 +384,14 @@ export default function PhotoboothStudio({
   }
 
   /* =========================================================================
-     TAHAP 2: KAMERA TERPADU (SHUTTER, FILTER, TIMER DI DALAM LAYAR KAMERA)
+     TAHAP 2A: KAMERA PER-JEPRET (SHUTTER, FILTER, TIMER DI DALAM LAYAR KAMERA)
      ========================================================================= */
   if (step === "camera") {
     return (
       <div className="animate-enter max-w-md mx-auto">
         <div
           style={{ aspectRatio: `${activeSlotRatio}` }}
-          className="relative w-full max-h-[78vh] min-h-[440px] mx-auto overflow-hidden rounded-[28px] bg-[#121110] border border-[#C6B18E]/50 shadow-2xl"
+          className="relative w-full max-h-[78vh] min-h-[440px] mx-auto overflow-hidden rounded-[32px] bg-[#121110] border border-white/45 shadow-2xl"
         >
           {cameraError ? (
             <div className="h-full flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
@@ -407,13 +419,13 @@ export default function PhotoboothStudio({
               />
 
               {/* PATOKAN GUIDE SESUAI RASIO SLOT FRAME TERPILIH */}
-              <div className="absolute inset-x-4 top-14 bottom-28 border-2 border-dashed border-[#FAF8F4]/70 rounded-2xl pointer-events-none flex flex-col justify-between p-2.5">
+              <div className="absolute inset-x-4 top-14 bottom-28 border-2 border-dashed border-white/70 rounded-2xl pointer-events-none flex flex-col justify-between p-2.5">
                 <div className="flex justify-between">
                   <span className="w-4 h-4 border-t-2 border-l-2 border-[#C6B18E]" />
                   <span className="w-4 h-4 border-t-2 border-r-2 border-[#C6B18E]" />
                 </div>
-                <span className="self-center px-3 py-0.5 rounded-full bg-black/45 backdrop-blur-xs text-[#FAF8F4] text-[9px] tracking-widest uppercase">
-                  Area Pas Frame • Pose {Math.min(shots.length + 1, selectedFrame.shotCount)}/{selectedFrame.shotCount}
+                <span className="self-center px-3 py-0.5 rounded-full bg-black/45 backdrop-blur-xs text-white text-[9px] tracking-widest uppercase">
+                  Pose {shots.length + 1} dari {selectedFrame.shotCount}
                 </span>
                 <div className="flex justify-between">
                   <span className="w-4 h-4 border-b-2 border-l-2 border-[#C6B18E]" />
@@ -423,20 +435,20 @@ export default function PhotoboothStudio({
             </>
           )}
 
-          {/* BARIS ATAS DI DALAM KAMERA: GANTI BINGKAI, POSE, BALIK KAMERA */}
+          {/* BARIS ATAS DI DALAM KAMERA */}
           <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
             <button
               type="button"
               disabled={isBusy}
               onClick={() => setStep("select-frame")}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-wider uppercase active:scale-95 transition disabled:opacity-40"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-wider uppercase border border-white/25 active:scale-95 transition disabled:opacity-40"
             >
               <IconArrowLeft className="w-3 h-3" />
               <span>Bingkai</span>
             </button>
 
-            <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-[#FAF8F4] text-[10px] tracking-widest uppercase font-medium">
-              {selectedFrame.name} ({Math.min(shots.length + 1, selectedFrame.shotCount)}/{selectedFrame.shotCount})
+            <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-widest uppercase font-medium border border-white/20">
+              {selectedFrame.name} ({shots.length + 1}/{selectedFrame.shotCount})
             </span>
 
             <button
@@ -445,17 +457,16 @@ export default function PhotoboothStudio({
               onClick={() =>
                 setFacingMode((m) => (m === "user" ? "environment" : "user"))
               }
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-wider uppercase active:scale-95 transition disabled:opacity-40"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-wider uppercase border border-white/25 active:scale-95 transition disabled:opacity-40"
             >
               <IconFlipCamera className="w-3 h-3" />
               <span>Balik</span>
             </button>
           </div>
 
-          {/* KONTROL BAWAH DI DALAM KAMERA: FILTER, SHUTTER JEPRET, DAN TIMER (TANPA SCROLL) */}
+          {/* KONTROL BAWAH DI DALAM KAMERA */}
           <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2.5">
-            {/* Baris Pilihan Filter Mengambang di Dalam Kamera */}
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/50 backdrop-blur-md">
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/20">
               {FILTERS.map((f) => (
                 <button
                   key={f.id}
@@ -473,24 +484,22 @@ export default function PhotoboothStudio({
               ))}
             </div>
 
-            {/* Baris Utama: Timer + Tombol Jepret Utama + Indikator Pose */}
             <div className="w-full flex items-center justify-between px-4">
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => setTimerSec((t) => (t === 3 ? 5 : t === 5 ? 0 : 3))}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] border border-white/20 active:scale-95 transition"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] border border-white/25 active:scale-95 transition"
               >
                 <IconTimer className="w-3.5 h-3.5" />
                 <span>{timerSec === 0 ? "0d" : `${timerSec}d`}</span>
               </button>
 
-              {/* Tombol Shutter Lingkaran Besar di Dalam Kamera */}
               <button
                 type="button"
                 disabled={isBusy || Boolean(cameraError)}
-                onClick={handleStartBoothSequence}
-                aria-label="Jepret Foto"
+                onClick={handleSingleShotShutter}
+                aria-label="Jepret Pose Ini"
                 className="group relative w-16 h-16 rounded-full bg-white/95 p-1 shadow-[0_0_25px_rgba(0,0,0,0.5)] active:scale-90 transition disabled:opacity-40 cursor-pointer"
               >
                 <span className="w-full h-full rounded-full border-2 border-[#1C1917] flex items-center justify-center bg-white group-hover:bg-[#FAF8F4]">
@@ -498,7 +507,7 @@ export default function PhotoboothStudio({
                 </span>
               </button>
 
-              <div className="px-3 py-2 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] border border-white/20">
+              <div className="px-3 py-2 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] border border-white/25">
                 {shots.length}/{selectedFrame.shotCount}
               </div>
             </div>
@@ -519,24 +528,76 @@ export default function PhotoboothStudio({
   }
 
   /* =========================================================================
-     TAHAP 3: PREVIEW HASIL SUSUNAN LENGKAP -> PILIH ULANG ATAU TEMPEL KE DINDING
+     TAHAP 2B: KONFIRMASI PER-JEPRET SEBELUM LANJUT POSE BERIKUTNYA
+     ========================================================================= */
+  if (step === "confirm-shot" && pendingShot) {
+    const currentPoseNum = shots.length + 1;
+    const isLastPose = currentPoseNum >= selectedFrame.shotCount;
+
+    return (
+      <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-md mx-auto text-center">
+        <div className="space-y-0.5">
+          <p className="text-[10px] uppercase tracking-[0.25em] text-white/75">
+            Konfirmasi Pose {currentPoseNum} dari {selectedFrame.shotCount}
+          </p>
+          <h2 className="text-lg font-semibold">Sudah Sesuai Dengan Pose Ini?</h2>
+        </div>
+
+        <div className="py-1 flex items-center justify-center">
+          <img
+            src={pendingShot}
+            alt={`Pose ${currentPoseNum}`}
+            className="max-h-[50vh] w-auto object-contain rounded-none shadow-[0_18px_45px_rgba(0,0,0,0.45)] block"
+          />
+        </div>
+
+        <div className="flex gap-2.5 pt-1">
+          <button
+            type="button"
+            disabled={isComposing}
+            onClick={handleRetakeCurrentShot}
+            className="w-2/5 py-3.5 bg-white text-[#1C1917] text-xs font-semibold rounded-full shadow hover:opacity-90 transition cursor-pointer disabled:opacity-40"
+          >
+            Ulangi Pose
+          </button>
+          <button
+            type="button"
+            disabled={isComposing}
+            onClick={handleConfirmCurrentShot}
+            className="w-3/5 py-3.5 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer disabled:opacity-40"
+          >
+            <span>
+              {isComposing
+                ? "Menyusun Bingkai..."
+                : isLastPose
+                ? "Lihat Hasil Bingkai"
+                : `Lanjut Pose ${currentPoseNum + 1}`}
+            </span>
+            <IconArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* =========================================================================
+     TAHAP 3: PREVIEW HASIL SUSUNAN LENGKAP (POP-UP TRANSPARAN OUTLINE ROUNDED)
      ========================================================================= */
   return (
-    <div className="space-y-4 bg-[#FAF8F4]/95 backdrop-blur-xl p-5 sm:p-6 rounded-[28px] border border-[#C6B18E]/45 shadow-2xl animate-enter text-[#1C1917] max-w-md mx-auto text-center">
+    <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-md mx-auto text-center">
       <div className="space-y-0.5">
-        <p className="text-[10px] uppercase tracking-[0.25em] text-[#8C7A63]">
+        <p className="text-[10px] uppercase tracking-[0.25em] text-white/75">
           Langkah 3 / 3 • Preview Susunan
         </p>
         <h2 className="text-xl font-semibold">Hasil Photobooth Anda</h2>
       </div>
 
-      {/* Preview Utuh Hasil Bingkai Tanpa Terpotong */}
       <div className="py-2 flex items-center justify-center">
         {composedResultUrl && (
           <img
             src={composedResultUrl}
             alt="Hasil Photobooth"
-            className="max-h-[54vh] w-auto object-contain rounded-none shadow-[0_18px_45px_rgba(0,0,0,0.28)] block"
+            className="max-h-[54vh] w-auto object-contain rounded-none shadow-[0_18px_45px_rgba(0,0,0,0.45)] block"
           />
         )}
       </div>
@@ -546,17 +607,18 @@ export default function PhotoboothStudio({
           type="button"
           onClick={() => {
             setShots([]);
+            setPendingShot(null);
             setComposedResultUrl("");
             setStep("camera");
           }}
-          className="w-2/5 py-3.5 border border-[#1C1917]/25 text-xs font-medium rounded-full hover:bg-black/5 transition cursor-pointer"
+          className="w-2/5 py-3.5 bg-white text-[#1C1917] text-xs font-semibold rounded-full shadow hover:opacity-90 transition cursor-pointer"
         >
-          Ulangi Foto
+          Ulangi Semua
         </button>
         <button
           type="button"
           onClick={() => composedResultUrl && onComplete(composedResultUrl)}
-          className="w-3/5 py-3.5 bg-[#1C1917] text-[#FAF8F4] text-xs font-medium rounded-full shadow-md inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer"
+          className="w-3/5 py-3.5 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer"
         >
           <span>Tempel ke Dinding</span>
           <IconArrowRight className="w-3.5 h-3.5" />

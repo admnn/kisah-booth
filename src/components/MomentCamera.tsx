@@ -295,7 +295,7 @@ export default function MomentCamera({
 
       {/* Strip Thumbnail Ringkas Jika Sudah Ada Jepretan */}
       {capturedList.length > 0 && (
-        <div className="flex items-center justify-between gap-2 bg-[#FAF8F4]/95 backdrop-blur-md px-3 py-2 rounded-2xl border border-[#C6B18E]/50 shadow-lg">
+        <div className="flex items-center justify-between gap-2 bg-black/45 backdrop-blur-xl px-3.5 py-2.5 rounded-[24px] border border-white/40 shadow-lg">
           <div className="flex gap-2 overflow-x-auto py-0.5">
             {capturedList.map((url, idx) => (
               <div key={idx} className="relative shrink-0 w-10 aspect-[3/4]">
