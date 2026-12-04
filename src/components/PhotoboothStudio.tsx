@@ -44,16 +44,20 @@ export default function PhotoboothStudio({
 }: PhotoboothStudioProps) {
   const allFrames: FrameOption[] = React.useMemo(
     () => [
-      ...customFrames.map((cf) => ({
-        id: cf.id,
-        name: cf.name,
-        shotCount: cf.slots?.length || 1,
-        layout: "custom" as const,
-        canvasWidth: cf.canvas_width || 900,
-        canvasHeight: cf.canvas_height || 1200,
-        overlayUrl: cf.overlay_url || undefined,
-        slots: cf.slots || [],
-      })),
+      ...customFrames.map((cf) => {
+        const raw = cf as FrameTemplate & { shots?: number; layer_mode?: "above" | "below" };
+        return {
+          id: cf.id,
+          name: cf.name,
+          shotCount: cf.slots?.length || raw.shots || 1,
+          layout: "custom" as const,
+          canvasWidth: cf.canvas_width || 900,
+          canvasHeight: cf.canvas_height || 1200,
+          overlayUrl: cf.overlay_url || undefined,
+          layerMode: (raw.layer_mode === "below" ? "below" : "above") as "above" | "below",
+          slots: cf.slots || [],
+        };
+      }),
       ...BUILTIN_FRAMES,
     ],
     [customFrames]
@@ -62,6 +66,12 @@ export default function PhotoboothStudio({
   // Tahap: 1. select-frame (pilih visual bingkai) -> 2. camera (jepret) -> 3. preview (hasil susunan)
   const [step, setStep] = useState<"select-frame" | "camera" | "preview">("select-frame");
   const [selectedFrame, setSelectedFrame] = useState<FrameOption>(allFrames[0]);
+
+  useEffect(() => {
+    if (customFrames.length > 0 && selectedFrame.layout !== "custom") {
+      setSelectedFrame(allFrames[0]);
+    }
+  }, [customFrames.length, allFrames, selectedFrame.layout]);
   const [frameThumbnails, setFrameThumbnails] = useState<Record<string, string>>({});
 
   const [filter, setFilter] = useState<FilterType>("none");

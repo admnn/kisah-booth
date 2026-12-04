@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { db, EventData, FrameTemplate } from "@/lib/firebase";
 import GuestExperience from "@/components/GuestExperience";
 import { IconArrowRight } from "@/components/LuxuryIcons";
@@ -35,6 +35,8 @@ function EventSlugContent() {
 
   useEffect(() => {
     if (!slug) return;
+    let unsubFrames: (() => void) | null = null;
+
     (async () => {
       try {
         const qEvent = query(collection(db, "events"), where("slug", "==", slug));
@@ -48,22 +50,28 @@ function EventSlugContent() {
         const ev = { id: docSnap.id, ...(docSnap.data() as Omit<EventData, "id">) };
         setEvent(ev);
 
+        // Dengarkan koleksi "frames" secara real-time sesuai penyimpanan Admin
         const qFrames = query(
-          collection(db, "frame_templates"),
+          collection(db, "frames"),
           where("event_id", "==", ev.id)
         );
-        const fSnap = await getDocs(qFrames);
-        const fList: FrameTemplate[] = fSnap.docs.map((f) => ({
-          id: f.id,
-          ...(f.data() as Omit<FrameTemplate, "id">),
-        }));
-        setCustomFrames(fList);
+        unsubFrames = onSnapshot(qFrames, (fSnap) => {
+          const fList: FrameTemplate[] = fSnap.docs.map((f) => ({
+            id: f.id,
+            ...(f.data() as Omit<FrameTemplate, "id">),
+          }));
+          setCustomFrames(fList);
+        });
       } catch {
         setNotFound(true);
       } finally {
         setLoading(false);
       }
     })();
+
+    return () => {
+      if (unsubFrames) unsubFrames();
+    };
   }, [slug]);
 
   if (loading) {
@@ -100,7 +108,6 @@ function EventSlugContent() {
 
   return (
     <main className="relative h-screen w-screen paper-grain flex flex-col items-center justify-between p-6 sm:p-10 overflow-hidden select-none">
-      {/* Latar Belakang Foto Prewedding (Dikelola Sepenuhnya dari Admin) */}
       {hasBgPhoto && event.bg_photo_url && (
         <div className="fixed inset-0 z-0 pointer-events-none">
           <img
@@ -112,7 +119,6 @@ function EventSlugContent() {
         </div>
       )}
 
-      {/* Bagian Atas: Tanggal & Lokasi */}
       <header
         className={`relative z-10 text-center space-y-1 pt-4 ${
           hasBgPhoto ? "text-white" : "text-[#1C1917]"
@@ -126,7 +132,6 @@ function EventSlugContent() {
         )}
       </header>
 
-      {/* Bagian Tengah: Nama Mempelai & Sambutan */}
       <section
         className={`relative z-10 text-center max-w-lg mx-auto space-y-4 px-4 animate-enter ${
           hasBgPhoto ? "text-white" : "text-[#1C1917]"
@@ -152,7 +157,6 @@ function EventSlugContent() {
         </p>
       </section>
 
-      {/* Bagian Bawah: Tombol Masuk ke Dinding Kenangan (Tanpa Tombol Ganti Foto Prewedd) */}
       <footer className="relative z-10 pb-6 sm:pb-8 flex flex-col items-center">
         <button
           type="button"

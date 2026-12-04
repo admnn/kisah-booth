@@ -13,6 +13,7 @@ export interface FrameOption {
   canvasWidth: number;
   canvasHeight: number;
   overlayUrl?: string;
+  layerMode?: "above" | "below";
   slots?: FrameSlot[];
 }
 
@@ -96,6 +97,20 @@ export async function composePhotoboothResult(
 
   if (frame.layout === "custom") {
     const slots = frame.slots || [];
+    let overlayImg: HTMLImageElement | null = null;
+    if (frame.overlayUrl) {
+      try {
+        overlayImg = await loadImage(frame.overlayUrl);
+      } catch {
+        overlayImg = null;
+      }
+    }
+
+    // Jika layer_mode === "below", gambar kanvas dulu di bawah foto
+    if (overlayImg && frame.layerMode === "below") {
+      ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height);
+    }
+
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
       const shot = shots[i];
@@ -103,18 +118,15 @@ export async function composePhotoboothResult(
         drawImageCover(ctx, shot, slot.x, slot.y, slot.w, slot.h);
       }
     }
-    if (frame.overlayUrl) {
-      try {
-        const overlayImg = await loadImage(frame.overlayUrl);
-        ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height);
-      } catch {
-        // lanjutkan jika overlay gagal dimuat
-      }
+
+    // Default ("above"): gambar bingkai PNG transparan di atas foto
+    if (overlayImg && frame.layerMode !== "below") {
+      ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height);
     }
+
     return canvas.toDataURL("image/jpeg", 0.92);
   }
 
-  // Bingkai garis tipis elegan untuk layout bawaan
   ctx.strokeStyle = "#C6B18E";
   ctx.lineWidth = 3;
   ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
@@ -167,7 +179,6 @@ export async function composePhotoboothResult(
     ctx.font = "400 19px sans-serif";
     ctx.fillText(`${meta.eventDate} — ${meta.venue}`, canvas.width / 2, 1098);
   } else {
-    // single portrait
     const slotW = 760;
     const slotH = 920;
     const startX = (canvas.width - slotW) / 2;
