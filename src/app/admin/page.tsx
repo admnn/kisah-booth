@@ -213,7 +213,7 @@ function FolderWatcherPanel({
               wish_note: null,
               photo_url: optimizedUrl,
               audio_url: null,
-              memory_type: "moment",
+              memory_type: "frame",
               source_file_sig: sig,
               is_visible: true,
               created_at: Date.now() + uploadedCount,
