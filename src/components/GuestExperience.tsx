@@ -977,6 +977,186 @@ export default function GuestExperience({ event, customFrames }: Props) {
             </div>
           </div>
         )}
+
+      {/* MODAL DETAIL FOTO, PESAN & KESAN, SERTA PEMUTAR SUARA (VOICE NOTE) */}
+      {selectedAlbum && (() => {
+        const currentSlide = selectedAlbum.items[activeSlideIdx] || selectedAlbum.items[0];
+        const isAudioPlaying = playingAudioId === selectedAlbum.groupKey;
+        const totalSlides = selectedAlbum.items.length;
+
+        const handleDownloadSelected = async () => {
+          if (!currentSlide) return;
+          const safeName = (selectedAlbum.guest_name || "tamu")
+            .trim()
+            .replace(/[^a-zA-Z0-9-_]+/g, "-")
+            .toLowerCase();
+          const fileName = `${event.slug}-kenangan-${safeName}.jpg`;
+          const isIOS =
+            typeof navigator !== "undefined" &&
+            (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+              (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+          try {
+            const res = await fetch(currentSlide.photo_url);
+            const blob = await res.blob();
+            if (isIOS) {
+              const file = new File([blob], fileName, { type: "image/jpeg" });
+              if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], title: event.couple_name });
+                return;
+              }
+              window.open(URL.createObjectURL(blob), "_blank");
+              return;
+            }
+            const blobUrl = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = blobUrl;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+          } catch {
+            const a = document.createElement("a");
+            a.href = currentSlide.photo_url;
+            a.download = fileName;
+            a.click();
+          }
+        };
+
+        return (
+          <div
+            onClick={() => {
+              if (audioPlayerRef.current) {
+                audioPlayerRef.current.pause();
+                setPlayingAudioId(null);
+              }
+              setSelectedAlbumKey(null);
+            }}
+            className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-enter overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md bg-[#FAF8F4] text-[#1C1917] rounded-[32px] border border-[#C6B18E]/60 shadow-[0_30px_80px_rgba(0,0,0,0.55)] overflow-hidden my-auto"
+            >
+              {/* Header Modal */}
+              <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-[#C6B18E]/30">
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-[0.24em] text-[#8C7A63] font-semibold">
+                    {selectedAlbum.memory_type === "frame" ? "Studio Photobooth" : "Moment Tamu"}
+                  </p>
+                  <h3 className="text-base sm:text-lg font-bold tracking-tight truncate">
+                    {selectedAlbum.guest_name}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (audioPlayerRef.current) {
+                      audioPlayerRef.current.pause();
+                      setPlayingAudioId(null);
+                    }
+                    setSelectedAlbumKey(null);
+                  }}
+                  aria-label="Tutup"
+                  className="px-3.5 py-1.5 rounded-full bg-[#1C1917]/10 hover:bg-[#1C1917]/20 text-[#1C1917] text-xs font-semibold transition cursor-pointer shrink-0"
+                >
+                  Tutup
+                </button>
+              </div>
+
+              {/* Preview Foto Utama + Navigasi Slide */}
+              <div className="relative bg-[#EFE9DF] flex items-center justify-center max-h-[54vh] overflow-hidden">
+                {currentSlide && (
+                  <img
+                    src={currentSlide.photo_url}
+                    alt={selectedAlbum.guest_name}
+                    className="w-full h-auto max-h-[54vh] object-contain block"
+                  />
+                )}
+
+                {totalSlides > 1 && (
+                  <div className="absolute inset-x-3 bottom-3 flex items-center justify-between pointer-events-none">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSlideIdx((prev) => (prev - 1 + totalSlides) % totalSlides)
+                      }
+                      className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#1C1917]/85 text-[#FAF8F4] text-xs font-semibold shadow-md cursor-pointer active:scale-95"
+                    >
+                      ‹ Prev
+                    </button>
+                    <span className="px-3 py-1 rounded-full bg-black/70 text-white text-[11px] font-medium">
+                      {activeSlideIdx + 1} / {totalSlides}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveSlideIdx((prev) => (prev + 1) % totalSlides)
+                      }
+                      className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#1C1917]/85 text-[#FAF8F4] text-xs font-semibold shadow-md cursor-pointer active:scale-95"
+                    >
+                      Next ›
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Pesan & Kesan + Pemutar Suara */}
+              <div className="p-5 space-y-4">
+                {selectedAlbum.wish_note ? (
+                  <div className="p-4 rounded-2xl bg-white border border-[#C6B18E]/40 shadow-2xs space-y-1">
+                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#8C7A63] font-semibold">
+                      Pesan &amp; Kesan
+                    </p>
+                    <p className="text-sm text-[#1C1917] leading-relaxed italic break-words">
+                      “{selectedAlbum.wish_note}”
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#786D5F] italic text-center">
+                    Tidak ada pesan tertulis pada kenangan ini.
+                  </p>
+                )}
+
+                {selectedAlbum.audio_url && (
+                  <button
+                    type="button"
+                    onClick={(e) => toggleAudioPreview(selectedAlbum, e)}
+                    className={`w-full flex items-center justify-between px-4 py-3.5 rounded-2xl border transition cursor-pointer active:scale-[0.98] ${
+                      isAudioPlaying
+                        ? "bg-[#1C1917] text-[#FAF8F4] border-[#1C1917] shadow-lg"
+                        : "bg-[#EFE9DF] text-[#1C1917] border-[#C6B18E]/60 hover:bg-[#E7DFD2]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full ${
+                          isAudioPlaying ? "bg-[#C6B18E] animate-ping" : "bg-[#1C1917]"
+                        }`}
+                      />
+                      <span className="text-xs sm:text-sm font-semibold">
+                        {isAudioPlaying ? "Memutar Pesan Suara..." : "Dengarkan Pesan Suara"}
+                      </span>
+                    </div>
+                    <span className="text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-black/10">
+                      {isAudioPlaying ? "Jeda" : "Putar"}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleDownloadSelected}
+                  className="w-full py-3.5 px-5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-[0.18em] shadow-lg hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
+                >
+                  Simpan Foto ke Galeri
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </main>
     </div>
   );
