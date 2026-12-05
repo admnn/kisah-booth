@@ -318,9 +318,10 @@ export default function PhotoboothStudio({
       sy = (vh - sHeight) / 2;
     }
 
-    const targetRatio = activeSlotInfo.ratio;
-    const outW = targetRatio >= 1 ? 1200 : Math.round(1200 * targetRatio);
-    const outH = targetRatio >= 1 ? Math.round(1200 / targetRatio) : 1200;
+    // Gunakan rasio murni dari area sumber (sWidth / sHeight) agar gambar 100% proporsional & tidak gepeng
+    const sourceRatio = sWidth > 0 && sHeight > 0 ? sWidth / sHeight : activeSlotInfo.ratio;
+    const outW = sourceRatio >= 1 ? 1200 : Math.max(1, Math.round(1200 * sourceRatio));
+    const outH = sourceRatio >= 1 ? Math.max(1, Math.round(1200 / sourceRatio)) : 1200;
 
     const canvas = document.createElement("canvas");
     canvas.width = outW;
@@ -539,7 +540,7 @@ export default function PhotoboothStudio({
                   width: activeSlotInfo.ratio >= 1 ? "100%" : "auto",
                   height: activeSlotInfo.ratio < 1 ? "100%" : "auto",
                 }}
-                className="relative max-w-full max-h-full border-2 border-dashed border-white/85 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.2)] flex flex-col justify-between p-2.5 transition-all duration-300"
+                className="relative max-w-full max-h-full border-2 border-dashed border-white/85 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.2)] flex flex-col justify-between p-2.5"
               >
                 <div className="flex justify-between">
                   <span className="w-4 h-4 border-t-2 border-l-2 border-[#C6B18E]" />
