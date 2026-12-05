@@ -73,6 +73,27 @@ function EventSlugContent() {
     };
   }, [slug]);
 
+  const handleEnterFullScreenWall = async () => {
+    try {
+      const docEl = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+        msRequestFullscreen?: () => Promise<void>;
+      };
+      if (!document.fullscreenElement) {
+        if (docEl.requestFullscreen) {
+          await docEl.requestFullscreen();
+        } else if (docEl.webkitRequestFullscreen) {
+          await docEl.webkitRequestFullscreen();
+        } else if (docEl.msRequestFullscreen) {
+          await docEl.msRequestFullscreen();
+        }
+      }
+    } catch {
+      // Tetap lanjut masuk ke dinding kenangan jika browser membatasi fullscreen
+    }
+    setEnteredWall(true);
+  };
+
   if (loading) {
     return (
       <main className="h-screen w-screen paper-grain flex items-center justify-center overflow-hidden select-none">
@@ -134,7 +155,7 @@ function EventSlugContent() {
         )}
       </header>
 
-      {/* Bagian Tengah: Nama Mempelai & Sambutan */}
+      {/* Bagian Tengah: Nama Mempelai, Sambutan & Tombol Buka Dinding Kenangan (Auto Fullscreen) */}
       <section
         className={`relative z-10 text-center max-w-lg w-full mx-auto space-y-4 px-4 animate-enter ${
           hasBgPhoto
@@ -156,23 +177,26 @@ function EventSlugContent() {
         <p className="text-xs sm:text-sm max-w-sm mx-auto leading-relaxed break-words">
           Bagikan kebahagiaan, abadikan momen terbaik Anda, dan tempelkan kenangan di dinding digital kami.
         </p>
+
+        {/* Tombol Tepat di Bawah Teks Tengah + Pemicu Fullscreen */}
+        <div className="pt-3 flex justify-center">
+          <button
+            type="button"
+            onClick={handleEnterFullScreenWall}
+            className={`group inline-flex items-center justify-center gap-3 px-7 py-3.5 sm:px-8 sm:py-4 rounded-full text-xs sm:text-sm font-semibold tracking-wider uppercase shadow-[0_20px_50px_rgba(0,0,0,0.35)] transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-0.5 max-w-full drop-shadow-none ${
+              hasBgPhoto
+                ? "bg-[#FAF8F4] text-[#1C1917] hover:bg-white"
+                : "bg-[#1C1917] text-[#FAF8F4] hover:opacity-90"
+            }`}
+          >
+            <span className="truncate">Buka Dinding Kenangan</span>
+            <IconArrowRight className="w-4 h-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
+          </button>
+        </div>
       </section>
 
-      {/* Bagian Bawah: Tombol Masuk ke Dinding Kenangan */}
-      <footer className="relative z-10 pb-6 sm:pb-8 flex flex-col items-center max-w-full px-4">
-        <button
-          type="button"
-          onClick={() => setEnteredWall(true)}
-          className={`group inline-flex items-center justify-center gap-3 px-7 py-3.5 sm:px-8 sm:py-4 rounded-full text-xs sm:text-sm font-semibold tracking-wider uppercase shadow-[0_20px_50px_rgba(0,0,0,0.35)] transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-0.5 max-w-full ${
-            hasBgPhoto
-              ? "bg-[#FAF8F4] text-[#1C1917] hover:bg-white"
-              : "bg-[#1C1917] text-[#FAF8F4] hover:opacity-90"
-          }`}
-        >
-          <span className="truncate">Buka Dinding Kenangan</span>
-          <IconArrowRight className="w-4 h-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
-        </button>
-      </footer>
+      {/* Penyeimbang Bawah agar Konten Tengah Tetap Proporsional */}
+      <div className="h-4 shrink-0" aria-hidden="true" />
     </main>
   );
 }
