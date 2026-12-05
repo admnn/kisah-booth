@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Shantell_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -9,7 +9,20 @@ const shantell = Shantell_Sans({
   display: "swap",
 });
 
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Kisah Booth",
+  },
   title: "Kisah Booth — Memory Wall & Audio Guestbook",
   description: "Abadikan potret dan pesan suara abadi bersama kedua mempelai.",
 };

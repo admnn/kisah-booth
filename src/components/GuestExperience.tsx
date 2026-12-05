@@ -496,7 +496,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
   return (
     <div
       className={`relative paper-grain ${
-        isWallHome ? "h-screen w-screen overflow-hidden" : "min-h-screen"
+        isWallHome ? "h-[100dvh] w-screen overflow-hidden" : "min-h-[100dvh]"
       }`}
     >
       {/* Foto Prewedding Murni Tanpa Overlay Warna */}
@@ -512,7 +512,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
       <main
         className={`relative z-10 flex flex-col justify-between px-4 sm:px-8 pt-5 max-w-6xl mx-auto ${
-          isWallHome ? "h-screen pb-32 overflow-hidden" : "min-h-screen pb-12"
+          isWallHome ? "h-[100dvh] pb-32 overflow-hidden" : "min-h-[100dvh] pb-12"
         } ${isDarkBg ? "text-[#FAF8F4]" : "text-[#1C1917]"}`}
       >
         {isInAppBrowser && (

@@ -11,7 +11,7 @@ export default function EventSlugPage() {
   return (
     <Suspense
       fallback={
-        <main className="h-screen w-screen paper-grain flex items-center justify-center overflow-hidden select-none">
+        <main className="h-[100dvh] w-screen paper-grain flex items-center justify-center overflow-hidden select-none">
           <p className="text-xs uppercase tracking-[0.3em] text-[#8C7A63]">
             Memuat Undangan...
           </p>
@@ -89,14 +89,17 @@ function EventSlugContent() {
         }
       }
     } catch {
-      // Tetap lanjut masuk ke dinding kenangan jika browser membatasi fullscreen
+      // iOS Safari memblokir requestFullscreen() non-video
     }
     setEnteredWall(true);
+    setTimeout(() => {
+      window.scrollTo({ top: 1, behavior: "smooth" });
+    }, 80);
   };
 
   if (loading) {
     return (
-      <main className="h-screen w-screen paper-grain flex items-center justify-center overflow-hidden select-none">
+      <main className="h-[100dvh] w-screen paper-grain flex items-center justify-center overflow-hidden select-none">
         <p className="text-xs uppercase tracking-[0.3em] text-[#8C7A63]">
           Memuat Undangan...
         </p>
@@ -106,7 +109,7 @@ function EventSlugContent() {
 
   if (notFound || !event) {
     return (
-      <main className="h-screen w-screen paper-grain flex items-center justify-center p-6 overflow-hidden select-none">
+      <main className="h-[100dvh] w-screen paper-grain flex items-center justify-center p-6 overflow-hidden select-none">
         <div className="text-center space-y-2 max-w-sm mx-auto">
           <p className="text-xs uppercase tracking-[0.28em] text-[#8C7A63]">404</p>
           <h1 className="text-2xl font-semibold text-[#1C1917]">
@@ -127,7 +130,7 @@ function EventSlugContent() {
   const hasBgPhoto = Boolean(event.bg_photo_url);
 
   return (
-    <main className="relative h-screen w-screen paper-grain flex flex-col items-center justify-between px-5 py-7 sm:p-10 overflow-hidden select-none">
+    <main className="relative h-[100dvh] w-screen paper-grain flex flex-col items-center justify-between px-5 py-7 sm:p-10 overflow-hidden select-none">
       {/* Foto Prewedding Murni Tanpa Overlay Warna */}
       {hasBgPhoto && event.bg_photo_url && (
         <div className="fixed inset-0 z-0 pointer-events-none">
