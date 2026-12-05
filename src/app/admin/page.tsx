@@ -285,8 +285,11 @@ function FolderWatcherPanel({
                 },
               });
               originalHdUrl = await getDownloadURL(hdRef);
-            } catch (storageErr) {
-              console.warn("Fallback tanpa Firebase Storage untuk original HD:", storageErr);
+            } catch (storageErr: unknown) {
+              const errDetail = storageErr instanceof Error ? storageErr.message : String(storageErr);
+              setFailedLog(
+                `Peringatan HD Storage (${file.name}): ${errDetail}. Pastikan Firebase Storage aktif & Rules mengizinkan write.`
+              );
             }
 
             const optimizedUrl = await compressImageFileAdaptive(file);

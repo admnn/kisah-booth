@@ -134,12 +134,15 @@ function EventDownloadContent() {
       (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
+    const targetHdUrl = item.original_photo_url || item.photo_url;
     try {
-      const res = await fetch((item.original_photo_url || item.photo_url));
+      const res = await fetch(targetHdUrl, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
+      const mimeType = blob.type || "image/jpeg";
 
       if (isIOS) {
-        const file = new File([blob], fileName, { type: "image/jpeg" });
+        const file = new File([blob], fileName, { type: mimeType });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
@@ -159,13 +162,21 @@ function EventDownloadContent() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
+      // Fallback langsung ke URL HD asli dengan parameter attachment jika CORS membatasi fetch
+      const directDownloadUrl = targetHdUrl.includes("firebasestorage.googleapis.com")
+        ? `${targetHdUrl}${targetHdUrl.includes("?") ? "&" : "?"}response-content-disposition=${encodeURIComponent(`attachment; filename="${fileName}"`)}`
+        : targetHdUrl;
       const link = document.createElement("a");
-      link.href = (item.original_photo_url || item.photo_url);
+      link.href = directDownloadUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
       link.download = fileName;
+      document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
     }
   };
 
