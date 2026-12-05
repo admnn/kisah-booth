@@ -9,9 +9,11 @@ import {
   addDoc,
   deleteDoc,
   doc,
+  getDocs,
 } from "firebase/firestore";
 import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storage";
 import { db, EventData, FrameTemplate, MemoryItem, storage } from "@/lib/firebase";
+import { KisahSpaRouter } from "@/lib/spaRouter";
 import PhotoboothStudio from "./PhotoboothStudio";
 import MomentCamera from "./MomentCamera";
 import {
@@ -54,7 +56,45 @@ const CLUSTER_TILTS = [
 ];
 
 export default function GuestExperience({ event, customFrames }: Props) {
-  const [view, setView] = useState<"home" | "frame-booth" | "moment-cam" | "voice" | "result">("home");
+  type GuestTabView = "home" | "frame-booth" | "moment-cam" | "voice" | "result" | "gallery";
+  const guestRouter = React.useMemo(
+    () => new KisahSpaRouter<GuestTabView>("home", `kisah_guest_${event.id}`),
+    [event.id]
+  );
+  const [view, setViewState] = useState<GuestTabView>("home");
+  const [canGuestGoBack, setCanGuestGoBack] = useState(false);
+
+  const setView = React.useCallback(
+    (next: GuestTabView) => {
+      guestRouter.navigate(next);
+    },
+    [guestRouter]
+  );
+
+  useEffect(() => {
+    guestRouter.mount();
+    setViewState(guestRouter.getTab());
+    setCanGuestGoBack(guestRouter.canGoBack());
+    const unsub = guestRouter.subscribe((tab, depth) => {
+      setViewState(tab);
+      setCanGuestGoBack(depth > 1);
+    });
+    return () => {
+      unsub();
+      guestRouter.unmount();
+    };
+  }, [guestRouter]);
+
+  // Auto-clean file jika acara sudah melewati masa berlaku (expires_at)
+  useEffect(() => {
+    if (!event.expires_at || Date.now() <= event.expires_at) return;
+    const qExp = query(collection(db, "memories"), where("event_id", "==", event.id));
+    getDocs(qExp).then((snap) => {
+      snap.docs.forEach((d) => {
+        deleteDoc(doc(db, "memories", d.id)).catch(() => {});
+      });
+    });
+  }, [event.id, event.expires_at]);
   const [activeMode, setActiveMode] = useState<"frame" | "moment">("frame");
   const [isInAppBrowser, setIsInAppBrowser] = useState(false);
 
@@ -695,7 +735,18 @@ export default function GuestExperience({ event, customFrames }: Props) {
           </div>
         )}
 
-        <header className="text-center space-y-0.5 shrink-0 px-2">
+        <header className="relative text-center space-y-0.5 shrink-0 px-2">
+          {canGuestGoBack && view !== "home" && (
+            <button
+              type="button"
+              onClick={() => guestRouter.back()}
+              aria-label="Kembali"
+              className="absolute left-2 top-0.5 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-black/50 backdrop-blur-md text-white text-[11px] font-medium border border-white/25 cursor-pointer"
+            >
+              <IconArrowLeft className="w-3 h-3" />
+              <span>Back</span>
+            </button>
+          )}
           <p
             className={`text-[9px] sm:text-[11px] tracking-[0.26em] uppercase truncate ${
               isDarkBg
@@ -751,99 +802,87 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   </p>
                 </div>
               ) : (
-                (() => {
-                  const sizing = getClusterPhotoSizing(groupedCards.length);
-                  return (
-                    <div
-                      className={`flex flex-wrap justify-center items-center content-center ${sizing.containerMaxW} mx-auto p-3`}
-                    >
-                      {groupedCards.map((card, idx) => {
-                        const coverItem = card.items[0];
-                        const isPlaying = playingAudioId === card.groupKey;
-                        const tilt = card.isMine
-                          ? "rotate-0 scale-[1.06]"
-                          : CLUSTER_TILTS[idx % CLUSTER_TILTS.length];
-                        const isMoment = card.memory_type === "moment";
-                        const isAlbum = isMoment && card.items.length > 1;
+                <div className="w-full max-w-5xl mx-auto px-1 sm:px-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
+                    {groupedCards.map((card, idx) => {
+                      const coverItem = card.items[0];
+                      const isPlaying = playingAudioId === card.groupKey;
+                      const isMoment = card.memory_type === "moment";
 
-                        return (
-                          <article
-                            key={card.groupKey}
-                            style={{
-                              animationDelay: `${Math.min(idx * 35, 300)}ms`,
-                              zIndex: card.isMine ? 45 - Math.min(idx, 10) : Math.max(10, 34 - idx),
-                            }}
-                            onClick={() => {
-                              setActiveSlideIdx(0);
-                              setSelectedAlbumKey(card.groupKey);
-                            }}
-                            role="button"
-                            tabIndex={0}
-                            className={`touch-manipulation pointer-events-auto cursor-pointer animate-enter group relative ${sizing.overlap} transition-all duration-500 hover:z-40 hover:rotate-0 hover:scale-110 ${tilt}`}
-                          >
-                            {isAlbum && card.items[1] && (
-                              <img
-                      decoding="async"
-                                src={card.items[1].photo_url}
-                                alt=""
-                                className={`absolute inset-0 ${sizing.photoMaxH} w-auto object-contain rounded-none translate-x-1.5 -translate-y-1.5 rotate-3 shadow-md pointer-events-none opacity-90`}
-                              />
-                            )}
+                      return (
+                        <article
+                          key={card.groupKey}
+                          style={{ animationDelay: `${Math.min(idx * 30, 260)}ms` }}
+                          onClick={() => {
+                            setActiveSlideIdx(0);
+                            setSelectedAlbumKey(card.groupKey);
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          className="touch-manipulation pointer-events-auto cursor-pointer animate-enter group flex flex-col justify-between bg-white/92 backdrop-blur-md rounded-2xl p-2 sm:p-2.5 border border-[#C6B18E]/40 shadow-[0_10px_28px_rgba(0,0,0,0.16)] hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(0,0,0,0.24)] transition-all duration-300"
+                        >
+                          <div className="relative w-full aspect-[3/4] rounded-xl overflow-hidden bg-[#1C1917]/5 flex items-center justify-center">
+                            <img
+                              decoding="async"
+                              src={coverItem.photo_url}
+                              alt={card.guest_name}
+                              className="w-full h-full object-contain block"
+                            />
 
-                            <div className="relative overflow-hidden rounded-none shadow-[0_10px_25px_rgba(0,0,0,0.32)] group-hover:shadow-[0_20px_45px_rgba(0,0,0,0.5)] transition-shadow duration-500">
-                              <img
-                      decoding="async"
-                                src={coverItem.photo_url}
-                                alt={card.guest_name}
-                                className={`${sizing.photoMaxH} w-auto object-contain block rounded-none`}
-                              />
+                            <div className="absolute top-2 left-2 right-2 flex justify-between items-center gap-1">
+                              {card.isMine ? (
+                                <span className="px-2 py-0.5 rounded-full bg-[#1C1917]/90 text-[#FAF8F4] text-[8px] font-semibold tracking-wider uppercase shadow">
+                                  Milikku
+                                </span>
+                              ) : (
+                                <span />
+                              )}
 
-                              <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
-
-                              <div className="absolute top-1 left-1 right-1 flex justify-between items-start gap-1">
-                                {card.isMine ? (
-                                  <span className="px-2 py-0.5 rounded-full bg-[#1C1917]/90 text-[#FAF8F4] text-[7px] tracking-widest uppercase shadow">
-                                    Milikku
-                                  </span>
-                                ) : (
-                                  <span />
-                                )}
-
-                                {isMoment && card.items.length > 1 && (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#1C1917]/85 text-[#FAF8F4] text-[7px] tracking-wider shadow">
-                                    <IconCamera className="w-2 h-2" />
-                                    <span>{card.items.length}</span>
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="absolute bottom-1 left-1.5 right-1.5 flex items-end justify-between gap-1 min-w-0">
-                                <p className="text-[9px] font-semibold text-white truncate drop-shadow min-w-0">
-                                  {card.guest_name}
-                                </p>
-
-                                {card.audio_url && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => toggleAudioPreview(card, e)}
-                                    aria-label="Putar suara"
-                                    className={`shrink-0 flex items-center justify-center w-4 h-4 rounded-full shadow transition ${
-                                      isPlaying
-                                        ? "bg-[#7F2933] text-white"
-                                        : "bg-white/95 text-[#1C1917]"
-                                    }`}
-                                  >
-                                    <IconPlay className="w-2 h-2" />
-                                  </button>
-                                )}
-                              </div>
+                              {isMoment && card.items.length > 1 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1C1917]/85 text-[#FAF8F4] text-[9px] font-semibold shadow">
+                                  <IconCamera className="w-2.5 h-2.5" />
+                                  <span>{card.items.length}</span>
+                                </span>
+                              )}
                             </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  );
-                })()
+                          </div>
+
+                          <div className="pt-2 px-0.5 flex items-center justify-between gap-2 min-w-0">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-[#1C1917] truncate">
+                                {card.guest_name}
+                              </p>
+                              {card.wish_note ? (
+                                <p className="text-[10px] text-[#6B645B] truncate">
+                                  “{card.wish_note}”
+                                </p>
+                              ) : (
+                                <p className="text-[10px] text-[#8C7A63] truncate">
+                                  {card.memory_type === "frame" ? "Photobooth" : "Moment"}
+                                </p>
+                              )}
+                            </div>
+
+                            {card.audio_url && (
+                              <button
+                                type="button"
+                                onClick={(e) => toggleAudioPreview(card, e)}
+                                aria-label="Putar suara"
+                                className={`shrink-0 flex items-center justify-center w-7 h-7 rounded-full shadow transition cursor-pointer ${
+                                  isPlaying
+                                    ? "bg-[#7F2933] text-white"
+                                    : "bg-[#1C1917] text-[#FAF8F4] hover:opacity-90"
+                                }`}
+                              >
+                                <IconPlay className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </section>
           )}
@@ -1118,25 +1157,70 @@ export default function GuestExperience({ event, customFrames }: Props) {
               {/* Garis Pemisah Tipis */}
               <div className="w-px my-2.5 mx-1 bg-gradient-to-b from-transparent via-[#C6B18E]/40 to-transparent shrink-0" />
 
-              {/* Sisi Kanan: Moment */}
+              {/* Sisi Tengah: Moment */}
               <button
                 type="button"
                 onClick={handleOpenMomentCam}
                 aria-label="Moment"
-                className={`group relative flex-1 flex flex-col items-center justify-center py-3 px-4 rounded-full transition-all duration-300 cursor-pointer active:scale-[0.97] overflow-hidden ${
+                className={`group relative flex-1 flex flex-col items-center justify-center py-3 px-3 rounded-full transition-all duration-300 cursor-pointer active:scale-[0.97] overflow-hidden ${
                   isMomentLimitReached
                     ? "opacity-45 text-[#FAF8F4]"
                     : "text-[#FAF8F4] hover:bg-white/10"
                 }`}
               >
-                <span className="text-[9px] uppercase tracking-[0.26em] text-[#C6B18E] font-medium">
+                <span className="text-[9px] uppercase tracking-[0.22em] text-[#C6B18E] font-medium">
                   Bebas • {usedMomentCount}/{MAX_MOMENT_SESSIONS}
                 </span>
                 <span className="mt-0.5 text-sm sm:text-base font-semibold tracking-tight">
                   Moment
                 </span>
               </button>
+
+              {/* Garis Pemisah Tipis */}
+              <div className="w-px my-2.5 mx-0.5 bg-gradient-to-b from-transparent via-[#C6B18E]/40 to-transparent shrink-0" />
+
+              {/* Ikon Nav Tab Galeri HD (OOP Tab Switch tanpa buka link baru) */}
+              <button
+                type="button"
+                onClick={() => setView("gallery")}
+                aria-label="Galeri Unduhan HD"
+                title="Galeri Unduhan HD"
+                className="shrink-0 flex flex-col items-center justify-center px-3.5 py-2.5 rounded-full text-[#FAF8F4] hover:bg-white/15 transition cursor-pointer active:scale-95"
+              >
+                <svg className="w-4 h-4 text-[#C6B18E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span className="mt-0.5 text-[9px] uppercase tracking-[0.16em] text-[#C6B18E] font-semibold">
+                  Galeri
+                </span>
+              </button>
             </div>
+          </div>
+        )}
+
+        {view === "gallery" && (
+          <div className="fixed inset-0 z-50 bg-[#FAF8F4] flex flex-col">
+            <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-[#1C1917]/15 shrink-0">
+              <button
+                type="button"
+                onClick={() => guestRouter.back()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-medium cursor-pointer"
+              >
+                <IconArrowLeft className="w-3.5 h-3.5" />
+                <span>Kembali ke Dinding</span>
+              </button>
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1C1917]">
+                Galeri Unduhan HD
+              </span>
+              <span className="w-16" />
+            </div>
+            <iframe
+              src={`/${event.slug}/download`}
+              title="Galeri Unduhan HD"
+              className="flex-1 w-full border-0"
+            />
           </div>
         )}
 

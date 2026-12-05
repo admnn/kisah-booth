@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import JSZip from "jszip";
 import {
@@ -14,29 +14,74 @@ import {
   deleteDoc,
 } from "firebase/firestore";
 import { db, EventData, MemoryItem } from "@/lib/firebase";
+import { KisahSpaRouter } from "@/lib/spaRouter";
+
+type DashboardTab = "moderation" | "wall" | "live";
 
 function DashboardContent() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
 
+  const router = useMemo(
+    () => new KisahSpaRouter<DashboardTab>("moderation", `kisah_dash_${slug || "event"}`),
+    [slug]
+  );
+  const [activeTab, setActiveTab] = useState<DashboardTab>("moderation");
+  const [canGoBack, setCanGoBack] = useState(false);
+
   const [event, setEvent] = useState<EventData | null>(null);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [isZipping, setIsZipping] = useState(false);
+  const [isPurging, setIsPurging] = useState(false);
   const [guestUrl, setGuestUrl] = useState("");
+
+  useEffect(() => {
+    router.mount();
+    setActiveTab(router.getTab());
+    setCanGoBack(router.canGoBack());
+    const unsub = router.subscribe((tab, depth) => {
+      setActiveTab(tab);
+      setCanGoBack(depth > 1);
+    });
+    return () => {
+      unsub();
+      router.unmount();
+    };
+  }, [router]);
+
+  const purgeEventMemories = async (eventId: string, silent = false) => {
+    if (!silent && !confirm("Hapus SELURUH foto & pesan suara pada acara ini secara permanen?")) {
+      return;
+    }
+    setIsPurging(true);
+    try {
+      const qMem = query(collection(db, "memories"), where("event_id", "==", eventId));
+      const snap = await getDocs(qMem);
+      await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, "memories", d.id))));
+    } finally {
+      setIsPurging(false);
+    }
+  };
 
   useEffect(() => {
     if (!slug) return;
     setGuestUrl(`${window.location.origin}/${slug}`);
 
+    let unsubMemories: (() => void) | null = null;
     const qEvent = query(collection(db, "events"), where("slug", "==", slug));
-    getDocs(qEvent).then((snap) => {
+    getDocs(qEvent).then(async (snap) => {
       if (!snap.empty) {
         const d = snap.docs[0];
         const ev = { id: d.id, ...(d.data() as Omit<EventData, "id">) };
         setEvent(ev);
 
+        // Auto-delete seluruh file jika masa berlaku acara telah habis
+        if (ev.expires_at && Date.now() > ev.expires_at) {
+          await purgeEventMemories(ev.id, true);
+        }
+
         const qMem = query(collection(db, "memories"), where("event_id", "==", ev.id));
-        onSnapshot(qMem, (memSnap) => {
+        unsubMemories = onSnapshot(qMem, (memSnap) => {
           const list = memSnap.docs.map((m) => ({
             id: m.id,
             ...(m.data() as Omit<MemoryItem, "id">),
@@ -46,6 +91,10 @@ function DashboardContent() {
         });
       }
     });
+
+    return () => {
+      if (unsubMemories) unsubMemories();
+    };
   }, [slug]);
 
   const toggleVisibility = async (item: MemoryItem) => {
@@ -95,97 +144,203 @@ function DashboardContent() {
     ? `https://api.qrserver.com/v1/create-qr-code/?size=600x600&data=${encodeURIComponent(guestUrl)}`
     : "";
 
+  const expiryInfo = useMemo(() => {
+    if (!event?.expires_at) return "Aktif (Manual / Tanpa Batas Waktu)";
+    const diffMs = event.expires_at - Date.now();
+    if (diffMs <= 0) return "Masa berlaku berakhir (Auto-Clean Aktif)";
+    const hoursLeft = Math.ceil(diffMs / (1000 * 60 * 60));
+    if (hoursLeft < 48) return `Auto-Hapus dalam ${hoursLeft} jam`;
+    return `Auto-Hapus dalam ${Math.ceil(hoursLeft / 24)} hari`;
+  }, [event]);
+
   return (
-    <main className="min-h-screen paper-grain px-6 py-10 max-w-5xl mx-auto space-y-10">
-      <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-[#1A1918]/15 pb-6">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-[#78736A]">
-            Client &amp; WO Dashboard
-          </p>
-          <h1 className="font-editorial text-3xl sm:text-4xl">{event?.couple_name || slug}</h1>
+    <main className="min-h-screen paper-grain px-4 sm:px-6 py-8 max-w-6xl mx-auto space-y-6">
+      <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-[#1A1918]/15 pb-5">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5">
+            {canGoBack && (
+              <button
+                type="button"
+                onClick={() => router.back()}
+                aria-label="Kembali ke tab sebelumnya"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-[#1A1918]/20 text-[11px] font-medium hover:bg-[#1A1918] hover:text-white transition cursor-pointer"
+              >
+                ← Back
+              </button>
+            )}
+            <p className="text-[11px] uppercase tracking-[0.26em] text-[#78736A] font-semibold">
+              Welcome to Kisah Booth
+            </p>
+          </div>
+          <h1 className="font-editorial text-2xl sm:text-4xl">{event?.couple_name || slug}</h1>
+          <p className="text-xs text-[#6B645B]">{expiryInfo}</p>
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <a
-            href={`/${slug}/live`}
-            target="_blank"
-            className="px-5 py-3 border border-[#1A1918] text-xs uppercase tracking-[0.2em] rounded-full"
-          >
-            Buka Live Wall
-          </a>
+        {/* NAVIGASI IKON TAB OOP (TANPA BUKA LINK / RELOAD) */}
+        <nav className="flex flex-wrap items-center gap-2 bg-white/85 p-1.5 rounded-full border border-[#1A1918]/15 shadow-sm">
           <button
-            onClick={downloadAllZip}
-            disabled={isZipping || memories.length === 0}
-            className="px-6 py-3 bg-[#1A1918] text-[#F9F7F2] text-xs uppercase tracking-[0.2em] rounded-full disabled:opacity-40"
+            type="button"
+            onClick={() => router.navigate("moderation")}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
+              activeTab === "moderation"
+                ? "bg-[#1A1918] text-[#FAF8F4] shadow"
+                : "text-[#1A1918] hover:bg-black/5"
+            }`}
           >
-            {isZipping ? "Menyiapkan ZIP..." : `Unduh Semua (.ZIP) (${memories.length})`}
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+            <span>Moderasi &amp; QR</span>
           </button>
-        </div>
+
+          <button
+            type="button"
+            onClick={() => router.navigate("wall")}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
+              activeTab === "wall"
+                ? "bg-[#1A1918] text-[#FAF8F4] shadow"
+                : "text-[#1A1918] hover:bg-black/5"
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <circle cx="8.5" cy="9.5" r="1.5" />
+              <path d="M21 15l-5-5L5 20" />
+            </svg>
+            <span>Dinding Kenangan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => router.navigate("live")}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
+              activeTab === "live"
+                ? "bg-[#1A1918] text-[#FAF8F4] shadow"
+                : "text-[#1A1918] hover:bg-black/5"
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <path d="M8 21h8M12 17v4" />
+            </svg>
+            <span>Live Wall</span>
+          </button>
+        </nav>
       </header>
 
-      <section className="p-6 rounded-2xl border border-[#1A1918]/15 bg-white/75 flex flex-col sm:flex-row items-center gap-6">
-        {qrImageUrl && (
-          <img src={qrImageUrl} alt="QR Code Acara" className="w-36 h-36 rounded-lg border p-2 bg-white" />
-        )}
-        <div className="space-y-2 text-center sm:text-left">
-          <h2 className="font-editorial text-xl">QR Code Standing Welcome Sign</h2>
-          <p className="text-xs text-[#5C5852]">
-            Tautan Khusus Acara: <span className="underline">{guestUrl}</span>
-          </p>
-          {qrImageUrl && (
-            <a
-              href={qrImageUrl}
-              download={`QR-${slug}.png`}
-              target="_blank"
-              className="inline-block mt-2 px-5 py-2.5 bg-[#1A1918] text-[#F9F7F2] text-[11px] uppercase tracking-[0.2em] rounded-full"
+      {activeTab === "moderation" && (
+        <div className="space-y-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={downloadAllZip}
+              disabled={isZipping || memories.length === 0}
+              className="px-6 py-3 bg-[#1A1918] text-[#F9F7F2] text-xs uppercase tracking-[0.18em] rounded-full disabled:opacity-40 cursor-pointer"
             >
-              Unduh QR Resolusi Tinggi
-            </a>
-          )}
-        </div>
-      </section>
+              {isZipping ? "Menyiapkan ZIP..." : `Unduh Semua (.ZIP) (${memories.length})`}
+            </button>
 
-      <section className="space-y-4">
-        <h2 className="font-editorial text-2xl">Moderasi &amp; Hapus Foto ({memories.length})</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-          {memories.map((m) => (
-            <div
-              key={m.id}
-              className={`p-3 rounded-xl border space-y-2.5 ${
-                m.is_visible ? "bg-white/85 border-[#1A1918]/15" : "bg-amber-50/70 border-amber-300 opacity-75"
-              }`}
-            >
-              <img src={m.photo_url} alt={m.guest_name} className="w-full aspect-[3/4] object-cover rounded" />
-              <div>
-                <p className="font-handwriting text-2xl truncate">{m.guest_name}</p>
-                {m.wish_note && <p className="text-[11px] text-[#6E6A63] truncate">“{m.wish_note}”</p>}
-              </div>
-              {m.audio_url && <audio src={m.audio_url} controls className="w-full h-8" />}
-              <div className="flex gap-1.5 pt-1">
-                <button
-                  onClick={() => toggleVisibility(m)}
-                  className="flex-1 py-2 border border-[#1A1918]/20 text-[10px] uppercase tracking-wider rounded-full hover:bg-[#1A1918] hover:text-white transition"
+            {event && memories.length > 0 && (
+              <button
+                type="button"
+                disabled={isPurging}
+                onClick={() => purgeEventMemories(event.id, false)}
+                className="px-5 py-3 bg-[#9E2A3B] text-white text-xs uppercase tracking-[0.16em] rounded-full disabled:opacity-40 cursor-pointer"
+              >
+                {isPurging ? "Membersihkan File..." : "Hapus Semua Foto Sekarang"}
+              </button>
+            )}
+          </div>
+
+          <section className="p-6 rounded-2xl border border-[#1A1918]/15 bg-white/80 flex flex-col sm:flex-row items-center gap-6">
+            {qrImageUrl && (
+              <img src={qrImageUrl} alt="QR Code Acara" className="w-36 h-36 rounded-lg border p-2 bg-white" />
+            )}
+            <div className="space-y-2 text-center sm:text-left">
+              <h2 className="font-editorial text-xl">QR Code Standing Welcome Sign</h2>
+              <p className="text-xs text-[#5C5852]">
+                Tautan Khusus Acara: <span className="underline">{guestUrl}</span>
+              </p>
+              {qrImageUrl && (
+                <a
+                  href={qrImageUrl}
+                  download={`QR-${slug}.png`}
+                  target="_blank"
+                  className="inline-block mt-2 px-5 py-2.5 bg-[#1A1918] text-[#F9F7F2] text-[11px] uppercase tracking-[0.2em] rounded-full"
                 >
-                  {m.is_visible ? "Sembunyi" : "Tampil"}
-                </button>
-                <button
-                  onClick={() => deleteMemoryPermanent(m)}
-                  className="px-3 py-2 bg-[#8B2635] text-white text-[10px] uppercase tracking-wider rounded-full hover:opacity-90 transition"
-                >
-                  Hapus
-                </button>
-              </div>
+                  Unduh QR Resolusi Tinggi
+                </a>
+              )}
             </div>
-          ))}
+          </section>
+
+          <section className="space-y-4">
+            <h2 className="font-editorial text-2xl">Moderasi &amp; Hapus Foto ({memories.length})</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+              {memories.map((m) => (
+                <div
+                  key={m.id}
+                  className={`p-3 rounded-xl border space-y-2.5 ${
+                    m.is_visible ? "bg-white/90 border-[#1A1918]/15" : "bg-amber-50/70 border-amber-300 opacity-75"
+                  }`}
+                >
+                  <img src={m.photo_url} alt={m.guest_name} className="w-full aspect-[3/4] object-cover rounded-lg" />
+                  <div>
+                    <p className="font-semibold text-sm truncate">{m.guest_name}</p>
+                    {m.wish_note && <p className="text-xs text-[#5C5852] line-clamp-2">{m.wish_note}</p>}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleVisibility(m)}
+                      className="flex-1 py-1.5 text-[11px] border border-[#1A1918]/25 rounded-full cursor-pointer"
+                    >
+                      {m.is_visible ? "Sembunyikan" : "Tampilkan"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteMemoryPermanent(m)}
+                      className="px-3 py-1.5 text-[11px] bg-[#9E2A3B] text-white rounded-full cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
-      </section>
+      )}
+
+      {activeTab === "wall" && (
+        <div className="rounded-3xl overflow-hidden border border-[#1A1918]/20 shadow-xl bg-white">
+          <iframe
+            src={`/${slug}`}
+            title="Dinding Kenangan"
+            className="w-full h-[80vh] border-0"
+          />
+        </div>
+      )}
+
+      {activeTab === "live" && (
+        <div className="rounded-3xl overflow-hidden border border-[#1A1918]/20 shadow-xl bg-black">
+          <iframe
+            src={`/${slug}/live`}
+            title="Live Wall Proyektor"
+            className="w-full h-[80vh] border-0"
+          />
+        </div>
+      )}
     </main>
   );
 }
 
-export default function ClientDashboard() {
+export default function EventDashboardPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen paper-grain flex items-center justify-center"><p className="font-handwriting text-3xl">Memuat Dashboard...</p></div>}>
+    <Suspense fallback={<div className="p-10 text-center text-sm">Memuat Dashboard...</div>}>
       <DashboardContent />
     </Suspense>
   );

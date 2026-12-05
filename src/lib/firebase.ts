@@ -26,6 +26,8 @@ export interface EventData {
   is_featured?: boolean;
   bg_photo_url?: string | null;
   bg_tone?: "light" | "dark";
+  retention_hours?: number | null;
+  expires_at?: number | null;
 }
 
 export interface SlotBox {

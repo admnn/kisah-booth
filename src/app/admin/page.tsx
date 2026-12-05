@@ -13,6 +13,7 @@ import {
 } from "firebase/firestore";
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, EventData, FrameTemplate, SlotBox, storage } from "@/lib/firebase";
+import { KisahSpaRouter } from "@/lib/spaRouter";
 
 export default function SuperAdminPage() {
   const [isUnlocked, setIsUnlocked] = React.useState(false);
@@ -580,11 +581,36 @@ function AdminDashboardContent() {
   const [events, setEvents] = useState<EventData[]>([]);
   const [frames, setFrames] = useState<FrameTemplate[]>([]);
 
+  type AdminTab = "events" | "canvas" | "event-hub";
+  const adminRouter = React.useMemo(
+    () => new KisahSpaRouter<AdminTab>("events", "kisah_super_admin_tab"),
+    []
+  );
+  const [activeAdminTab, setActiveAdminTab] = useState<AdminTab>("events");
+  const [canAdminGoBack, setCanAdminGoBack] = useState(false);
+  const [hubEventSlug, setHubEventSlug] = useState<string>("");
+  const [purgingEventId, setPurgingEventId] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminRouter.mount();
+    setActiveAdminTab(adminRouter.getTab());
+    setCanAdminGoBack(adminRouter.canGoBack());
+    const unsub = adminRouter.subscribe((tab, depth) => {
+      setActiveAdminTab(tab);
+      setCanAdminGoBack(depth > 1);
+    });
+    return () => {
+      unsub();
+      adminRouter.unmount();
+    };
+  }, [adminRouter]);
+
   // Form Event Baru
   const [slug, setSlug] = useState("");
   const [coupleName, setCoupleName] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [venue, setVenue] = useState("");
+  const [retentionHours, setRetentionHours] = useState<number>(72);
 
   // Form Custom Canvas & Background
   const [selectedEventId, setSelectedEventId] = useState("");
@@ -601,6 +627,32 @@ function AdminDashboardContent() {
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [uploading, setUploading] = useState(false);
 
+  const purgeAllMemoriesForEvent = async (ev: EventData, silent = false) => {
+    if (!silent && !confirm(`Hapus SELURUH foto & audio milik acara "${ev.couple_name}" secara permanen?`)) {
+      return;
+    }
+    setPurgingEventId(ev.id);
+    try {
+      const qMem = query(collection(db, "memories"), where("event_id", "==", ev.id));
+      const snap = await getDocs(qMem);
+      await Promise.all(snap.docs.map((m) => deleteDoc(doc(db, "memories", m.id))));
+      if (!silent) {
+        alert(`Berhasil menghapus ${snap.size} file dari acara "${ev.couple_name}".`);
+      }
+    } finally {
+      setPurgingEventId(null);
+    }
+  };
+
+  const updateEventRetention = async (ev: EventData, hours: number) => {
+    const expiresAt = hours > 0 ? Date.now() + hours * 60 * 60 * 1000 : null;
+    await updateDoc(doc(db, "events", ev.id), {
+      retention_hours: hours > 0 ? hours : null,
+      expires_at: expiresAt,
+    });
+    loadAll();
+  };
+
   const loadAll = async () => {
     const snap = await getDocs(collection(db, "events"));
     const evList = snap.docs.map((d) => ({
@@ -608,10 +660,22 @@ function AdminDashboardContent() {
       ...(d.data() as Omit<EventData, "id">),
     }));
     setEvents(evList);
+
+    // Auto-delete seluruh file untuk event yang sudah melewati masa berlaku (expires_at)
+    const now = Date.now();
+    for (const ev of evList) {
+      if (ev.expires_at && now > ev.expires_at) {
+        purgeAllMemoriesForEvent(ev, true);
+      }
+    }
+
     const targetId = selectedEventId || (evList[0]?.id ?? "");
     if (targetId) {
       setSelectedEventId(targetId);
       loadFrames(targetId);
+    }
+    if (!hubEventSlug && evList[0]?.slug) {
+      setHubEventSlug(evList[0].slug);
     }
   };
 
@@ -775,6 +839,8 @@ function AdminDashboardContent() {
       is_featured: events.length === 0,
       bg_photo_url: null,
       bg_tone: "light",
+      retention_hours: retentionHours > 0 ? retentionHours : null,
+      expires_at: retentionHours > 0 ? Date.now() + retentionHours * 60 * 60 * 1000 : null,
     });
     setSlug("");
     setCoupleName("");
@@ -846,25 +912,80 @@ function AdminDashboardContent() {
   };
 
   return (
-    <main className="min-h-screen paper-grain px-6 py-10 max-w-5xl mx-auto space-y-12">
-      <header className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b border-[#1E1C1A]/15 pb-5">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-[#7D756B]">
-            Super Admin Control Panel
-          </p>
-          <h1 className="text-3xl sm:text-4xl font-semibold">Manajemen Event &amp; Kanvas</h1>
+    <main className="min-h-screen paper-grain px-4 sm:px-6 py-8 max-w-5xl mx-auto space-y-8">
+      <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#1E1C1A]/15 pb-5">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            {canAdminGoBack && (
+              <button
+                type="button"
+                onClick={() => adminRouter.back()}
+                className="px-3 py-1 rounded-full bg-white border border-[#1E1C1A]/25 text-[11px] font-medium hover:bg-[#1E1C1A] hover:text-white transition cursor-pointer"
+              >
+                ← Back
+              </button>
+            )}
+            <p className="text-[11px] uppercase tracking-[0.26em] text-[#7D756B] font-semibold">
+              Welcome to Kisah Booth
+            </p>
+          </div>
+          <h1 className="text-2xl sm:text-4xl font-semibold">Kisah Booth Studio</h1>
         </div>
-        <a
-          href="/"
-          target="_blank"
-          className="px-5 py-2.5 bg-[#1E1C1A] text-[#FAF8F4] text-xs rounded-full"
-        >
-          Buka Halaman Utama (/) ↗
-        </a>
+
+        {/* NAVIGASI IKON TAB OOP */}
+        <nav className="flex flex-wrap items-center gap-1.5 bg-white/90 p-1.5 rounded-full border border-[#1E1C1A]/15 shadow-sm">
+          <button
+            type="button"
+            onClick={() => adminRouter.navigate("events")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
+              activeAdminTab === "events"
+                ? "bg-[#1E1C1A] text-[#FAF8F4] shadow"
+                : "text-[#1E1C1A] hover:bg-black/5"
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <path d="M16 2v4M8 2v4M3 10h18" />
+            </svg>
+            <span>Acara &amp; Masa Berlaku</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => adminRouter.navigate("canvas")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
+              activeAdminTab === "canvas"
+                ? "bg-[#1E1C1A] text-[#FAF8F4] shadow"
+                : "text-[#1E1C1A] hover:bg-black/5"
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <path d="M3 9h18M9 21V9" />
+            </svg>
+            <span>Kanvas &amp; Frame</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => adminRouter.navigate("event-hub")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium transition cursor-pointer ${
+              activeAdminTab === "event-hub"
+                ? "bg-[#1E1C1A] text-[#FAF8F4] shadow"
+                : "text-[#1E1C1A] hover:bg-black/5"
+            }`}
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" />
+            </svg>
+            <span>Kelola Galeri Acara</span>
+          </button>
+        </nav>
       </header>
 
-      {/* BAGIAN 1: KELOLA ACARA & FOTO PREWEDDING BACKGROUND */}
-      <section className="p-6 border border-[#1E1C1A]/15 bg-white/85 space-y-6">
+      {activeAdminTab === "events" && (
+      /* BAGIAN 1: KELOLA ACARA & FOTO PREWEDDING BACKGROUND */
+      <section className="p-6 border border-[#1E1C1A]/15 bg-white/85 space-y-6 rounded-2xl">
         <div>
           <h2 className="text-xl font-semibold">1. Acara &amp; Foto Prewedding Latar Dinding</h2>
           <p className="text-xs text-[#6B645B] mt-1">
@@ -901,9 +1022,25 @@ function AdminDashboardContent() {
             onChange={(e) => setVenue(e.target.value)}
             className="border-b border-[#1E1C1A]/30 py-2 bg-transparent text-sm"
           />
+          <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <label className="text-xs text-[#6B645B] font-medium">
+              Auto-Delete Seluruh File Setelah:
+            </label>
+            <select
+              value={retentionHours}
+              onChange={(e) => setRetentionHours(Number(e.target.value))}
+              className="border border-[#1E1C1A]/25 rounded-full px-4 py-2 bg-white text-xs"
+            >
+              <option value={24}>24 Jam (1 Hari)</option>
+              <option value={72}>3 Hari (Rekomendasi Acara)</option>
+              <option value={168}>7 Hari (1 Minggu)</option>
+              <option value={720}>30 Hari (1 Bulan)</option>
+              <option value={0}>Manual / Tanpa Batas Waktu</option>
+            </select>
+          </div>
           <button
             type="submit"
-            className="sm:col-span-2 py-3 bg-[#1E1C1A] text-[#FAF8F4] text-xs rounded-full"
+            className="sm:col-span-2 py-3 bg-[#1E1C1A] text-[#FAF8F4] text-xs rounded-full cursor-pointer"
           >
             + Tambah Acara Baru
           </button>
@@ -944,12 +1081,16 @@ function AdminDashboardContent() {
                       Jadikan Event Utama
                     </button>
                   )}
-                  <a
-                    href={`/${ev.slug}/dashboard`}
-                    className="px-3.5 py-1.5 border border-[#1E1C1A]/25 rounded-full text-[10px]"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHubEventSlug(ev.slug);
+                      adminRouter.navigate("event-hub");
+                    }}
+                    className="px-3.5 py-1.5 border border-[#1E1C1A]/25 rounded-full text-[10px] hover:bg-[#1E1C1A] hover:text-white transition cursor-pointer"
                   >
-                    Dashboard
-                  </a>
+                    Kelola Galeri
+                  </button>
                   <button
                     type="button"
                     onClick={() => toggleEventActive(ev)}
@@ -965,6 +1106,48 @@ function AdminDashboardContent() {
                     className="px-3 py-1.5 bg-[#9E2A3B] text-white rounded-full text-[10px]"
                   >
                     Hapus
+                  </button>
+                </div>
+              </div>
+
+              {/* Pengaturan Masa Berlaku & Auto-Delete File */}
+              <div className="pt-3 border-t border-[#1E1C1A]/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 bg-[#FAF8F4]/70 p-3 rounded-xl">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium">
+                    Masa Berlaku Penyimpanan:{" "}
+                    <span className="text-[#7D756B]">
+                      {ev.expires_at
+                        ? ev.expires_at > Date.now()
+                          ? `Auto-Hapus ${new Date(ev.expires_at).toLocaleString("id-ID", {
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}`
+                          : "Kedaluwarsa (Sedang Dibersihkan)"
+                        : "Manual (Tanpa Batas)"}
+                    </span>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={ev.retention_hours ?? 0}
+                    onChange={(e) => updateEventRetention(ev, Number(e.target.value))}
+                    className="border border-[#1E1C1A]/25 rounded-full px-3 py-1 bg-white text-[11px]"
+                  >
+                    <option value={24}>Auto-Hapus 24 Jam</option>
+                    <option value={72}>Auto-Hapus 3 Hari</option>
+                    <option value={168}>Auto-Hapus 7 Hari</option>
+                    <option value={720}>Auto-Hapus 30 Hari</option>
+                    <option value={0}>Tanpa Batas</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={purgingEventId === ev.id}
+                    onClick={() => purgeAllMemoriesForEvent(ev, false)}
+                    className="px-3 py-1 bg-[#9E2A3B] text-white rounded-full text-[11px] cursor-pointer disabled:opacity-50"
+                  >
+                    {purgingEventId === ev.id ? "Menghapus..." : "Hapus Semua File"}
                   </button>
                 </div>
               </div>
@@ -1024,8 +1207,11 @@ function AdminDashboardContent() {
         </div>
       </section>
 
-      {/* BAGIAN 2: CUSTOM CANVAS & BACKGROUND STUDIO BUILDER */}
-      <section className="p-6 border border-[#1E1C1A]/15 bg-white/85 space-y-6">
+      )}
+
+      {activeAdminTab === "canvas" && (
+      /* BAGIAN 2: CUSTOM CANVAS & BACKGROUND STUDIO BUILDER */
+      <section className="p-6 border border-[#1E1C1A]/15 bg-white/85 space-y-6 rounded-2xl">
         <div>
           <h2 className="text-xl font-semibold">2. Custom Kanvas &amp; Frame Foto</h2>
           <p className="text-xs text-[#6B645B] mt-1">
@@ -1241,7 +1427,41 @@ function AdminDashboardContent() {
           </div>
         )}
       </section>
-    
+      )}
+
+      {activeAdminTab === "event-hub" && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white/85 p-4 rounded-2xl border border-[#1E1C1A]/15">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium">Pilih Acara:</span>
+              <select
+                value={hubEventSlug}
+                onChange={(e) => setHubEventSlug(e.target.value)}
+                className="border border-[#1E1C1A]/25 rounded-full px-4 py-1.5 bg-white text-xs"
+              >
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.slug}>
+                    {ev.couple_name} (/{ev.slug})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-[11px] text-[#7D756B]">
+              Gunakan tombol Back di atas atau di HP untuk kembali ke tab sebelumnya.
+            </p>
+          </div>
+          {hubEventSlug && (
+            <div className="rounded-3xl overflow-hidden border border-[#1E1C1A]/20 shadow-xl bg-white">
+              <iframe
+                src={`/${hubEventSlug}/dashboard`}
+                title="Kisah Booth Event Dashboard"
+                className="w-full h-[82vh] border-0"
+              />
+            </div>
+          )}
+        </section>
+      )}
+
       <FolderWatcherPanel events={events} defaultEventId={selectedEventId} />
     </main>
   );
