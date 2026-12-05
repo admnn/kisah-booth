@@ -153,7 +153,9 @@ function FolderWatcherPanel({
             { maxW: 960, quality: 0.78 },
             { maxW: 820, quality: 0.72 },
             { maxW: 720, quality: 0.65 },
-            { maxW: 620, quality: 0.58 },
+            { maxW: 600, quality: 0.58 },
+            { maxW: 480, quality: 0.52 },
+            { maxW: 380, quality: 0.45 },
           ];
 
           let resultUrl = "";
@@ -246,10 +248,11 @@ function FolderWatcherPanel({
         const sig = `${item.relPath}__${item.file.size}__${item.file.lastModified}`;
         if (processedSigsRef.current.has(sig)) continue;
 
-        // Pastikan ukuran file sudah stabil (tidak sedang dalam proses copy/tulis dari kamera)
+        // Pastikan file sudah selesai ditulis oleh kamera (stabil atau lastModified > 1.2 detik lalu)
         const prevSize = fileSizeSnapshotRef.current.get(item.relPath);
         fileSizeSnapshotRef.current.set(item.relPath, item.file.size);
-        if (prevSize !== item.file.size) {
+        const ageMs = Date.now() - item.file.lastModified;
+        if (prevSize !== item.file.size && ageMs < 1200) {
           waitingWriteCount += 1;
           continue;
         }
@@ -274,8 +277,29 @@ function FolderWatcherPanel({
             try {
               const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
               const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
+              // Cloudinary Free Tier membatasi 10MB per file; jika <= 10MB kirim 100% file mentah asli kamera
+              let fileToUpload: File | Blob = file;
+              if (file.size > 9.8 * 1024 * 1024) {
+                const fullResCanvasUrl = await new Promise<string>((res, rej) => {
+                  const u = URL.createObjectURL(file);
+                  const im = new Image();
+                  im.onload = () => {
+                    const c = document.createElement("canvas");
+                    c.width = im.naturalWidth;
+                    c.height = im.naturalHeight;
+                    c.getContext("2d")?.drawImage(im, 0, 0);
+                    URL.revokeObjectURL(u);
+                    res(c.toDataURL("image/jpeg", 0.96));
+                  };
+                  im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("Gagal baca resolusi penuh")); };
+                  im.src = u;
+                });
+                const blobRes = await fetch(fullResCanvasUrl);
+                fileToUpload = await blobRes.blob();
+              }
+
               const formData = new FormData();
-              formData.append("file", file);
+              formData.append("file", fileToUpload, file.name);
               formData.append("upload_preset", uploadPreset);
               formData.append("folder", `kisah-booth/${targetEventId}/originals`);
 
