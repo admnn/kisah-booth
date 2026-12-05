@@ -34,6 +34,21 @@ function DashboardContent() {
   const [isZipping, setIsZipping] = useState(false);
   const [isPurging, setIsPurging] = useState(false);
   const [guestUrl, setGuestUrl] = useState("");
+  const previewContainerRef = React.useRef<HTMLDivElement | null>(null);
+
+  const togglePreviewFullscreen = async () => {
+    const el = previewContainerRef.current;
+    if (!el) return;
+    try {
+      if (!document.fullscreenElement) {
+        await el.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      window.open(activeTab === "live" ? `/${slug}/live` : `/${slug}`, "_blank");
+    }
+  };
 
   useEffect(() => {
     router.mount();
@@ -315,22 +330,27 @@ function DashboardContent() {
         </div>
       )}
 
-      {activeTab === "wall" && (
-        <div className="rounded-3xl overflow-hidden border border-[#1A1918]/20 shadow-xl bg-white">
-          <iframe
-            src={`/${slug}`}
-            title="Dinding Kenangan"
-            className="w-full h-[80vh] border-0"
-          />
-        </div>
-      )}
+      {(activeTab === "wall" || activeTab === "live") && (
+        <div
+          ref={previewContainerRef}
+          className="relative rounded-3xl overflow-hidden border border-[#1A1918]/20 shadow-xl bg-black"
+        >
+          <button
+            type="button"
+            onClick={togglePreviewFullscreen}
+            aria-label="Layar Penuh"
+            className="absolute top-3 right-3 z-30 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-black/60 backdrop-blur-xl border border-white/30 text-white text-xs font-semibold shadow-lg hover:bg-black/80 transition cursor-pointer"
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3" />
+            </svg>
+            <span>Full Screen</span>
+          </button>
 
-      {activeTab === "live" && (
-        <div className="rounded-3xl overflow-hidden border border-[#1A1918]/20 shadow-xl bg-black">
           <iframe
-            src={`/${slug}/live`}
-            title="Live Wall Proyektor"
-            className="w-full h-[80vh] border-0"
+            src={activeTab === "live" ? `/${slug}/live` : `/${slug}`}
+            title={activeTab === "live" ? "Live Wall Proyektor" : "Dinding Kenangan"}
+            className="w-full h-[82vh] border-0"
           />
         </div>
       )}
