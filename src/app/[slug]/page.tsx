@@ -12,9 +12,7 @@ export default function EventSlugPage() {
     <Suspense
       fallback={
         <main className="h-[100dvh] w-screen paper-grain flex items-center justify-center overflow-hidden select-none">
-          <p className="text-xs uppercase tracking-[0.3em] text-[#8C7A63]">
-            Memuat Undangan...
-          </p>
+          <div className="w-6 h-6 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
         </main>
       }
     >
@@ -37,6 +35,19 @@ function EventSlugContent() {
     if (!slug) return;
     let unsubFrames: (() => void) | null = null;
 
+    // Baca cache lokal agar halaman langsung muncul instan (0ms)
+    try {
+      const cachedEv = sessionStorage.getItem(`kisah_event_${slug}`);
+      const cachedFrames = sessionStorage.getItem(`kisah_frames_${slug}`);
+      if (cachedEv) {
+        setEvent(JSON.parse(cachedEv));
+        setLoading(false);
+      }
+      if (cachedFrames) {
+        setCustomFrames(JSON.parse(cachedFrames));
+      }
+    } catch {}
+
     (async () => {
       try {
         const qEvent = query(collection(db, "events"), where("slug", "==", slug));
@@ -49,6 +60,10 @@ function EventSlugContent() {
         const docSnap = snap.docs[0];
         const ev = { id: docSnap.id, ...(docSnap.data() as Omit<EventData, "id">) };
         setEvent(ev);
+        setLoading(false);
+        try {
+          sessionStorage.setItem(`kisah_event_${slug}`, JSON.stringify(ev));
+        } catch {}
 
         const qFrames = query(
           collection(db, "frames"),
@@ -60,10 +75,12 @@ function EventSlugContent() {
             ...(f.data() as Omit<FrameTemplate, "id">),
           }));
           setCustomFrames(fList);
+          try {
+            sessionStorage.setItem(`kisah_frames_${slug}`, JSON.stringify(fList));
+          } catch {}
         });
       } catch {
         setNotFound(true);
-      } finally {
         setLoading(false);
       }
     })();
@@ -89,20 +106,18 @@ function EventSlugContent() {
         }
       }
     } catch {
-      // iOS Safari memblokir requestFullscreen() non-video
+      // Abaikan jika browser membatasi Fullscreen API
     }
     setEnteredWall(true);
     setTimeout(() => {
       window.scrollTo({ top: 1, behavior: "smooth" });
-    }, 80);
+    }, 60);
   };
 
-  if (loading) {
+  if (loading && !event) {
     return (
       <main className="h-[100dvh] w-screen paper-grain flex items-center justify-center overflow-hidden select-none">
-        <p className="text-xs uppercase tracking-[0.3em] text-[#8C7A63]">
-          Memuat Undangan...
-        </p>
+        <div className="w-6 h-6 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
       </main>
     );
   }
@@ -131,18 +146,18 @@ function EventSlugContent() {
 
   return (
     <main className="relative h-[100dvh] w-screen paper-grain flex flex-col items-center justify-between px-5 py-7 sm:p-10 overflow-hidden select-none">
-      {/* Foto Prewedding Murni Tanpa Overlay Warna */}
       {hasBgPhoto && event.bg_photo_url && (
-        <div className="fixed inset-0 z-0 pointer-events-none">
+        <div className="fixed inset-0 z-0 pointer-events-none gpu-layer">
           <img
             src={event.bg_photo_url}
             alt={event.couple_name}
+            decoding="async"
+            fetchPriority="high"
             className="w-full h-full object-cover"
           />
         </div>
       )}
 
-      {/* Bagian Atas: Tanggal & Lokasi */}
       <header
         className={`relative z-10 text-center space-y-1 pt-2 max-w-full px-3 ${
           hasBgPhoto
@@ -158,7 +173,6 @@ function EventSlugContent() {
         )}
       </header>
 
-      {/* Bagian Tengah: Nama Mempelai, Sambutan & Tombol Buka Dinding Kenangan (Auto Fullscreen) */}
       <section
         className={`relative z-10 text-center max-w-lg w-full mx-auto space-y-4 px-4 animate-enter ${
           hasBgPhoto
@@ -181,24 +195,22 @@ function EventSlugContent() {
           Bagikan kebahagiaan, abadikan momen terbaik Anda, dan tempelkan kenangan di dinding digital kami.
         </p>
 
-        {/* Tombol Tepat di Bawah Teks Tengah + Pemicu Fullscreen */}
         <div className="pt-3 flex justify-center">
           <button
             type="button"
             onClick={handleEnterFullScreenWall}
-            className={`group inline-flex items-center justify-center gap-3 px-7 py-3.5 sm:px-8 sm:py-4 rounded-full text-xs sm:text-sm font-semibold tracking-wider uppercase shadow-[0_20px_50px_rgba(0,0,0,0.35)] transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-0.5 max-w-full drop-shadow-none ${
+            className={`group inline-flex items-center justify-center gap-3 px-7 py-3.5 sm:px-8 sm:py-4 rounded-full text-xs sm:text-sm font-semibold tracking-wider uppercase shadow-[0_20px_50px_rgba(0,0,0,0.35)] transition-transform duration-200 cursor-pointer active:scale-95 hover:-translate-y-0.5 max-w-full drop-shadow-none ${
               hasBgPhoto
                 ? "bg-[#FAF8F4] text-[#1C1917] hover:bg-white"
                 : "bg-[#1C1917] text-[#FAF8F4] hover:opacity-90"
             }`}
           >
             <span className="truncate">Buka Dinding Kenangan</span>
-            <IconArrowRight className="w-4 h-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1" />
+            <IconArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
           </button>
         </div>
       </section>
 
-      {/* Penyeimbang Bawah agar Konten Tengah Tetap Proporsional */}
       <div className="h-4 shrink-0" aria-hidden="true" />
     </main>
   );

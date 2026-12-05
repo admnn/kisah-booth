@@ -536,6 +536,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
       {hasBgPhoto && event.bg_photo_url && (
         <div className="fixed inset-0 z-0 pointer-events-none">
           <img
+                      decoding="async"
             src={event.bg_photo_url}
             alt={event.couple_name}
             className="w-full h-full object-cover"
@@ -627,6 +628,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                           >
                             {isAlbum && card.items[1] && (
                               <img
+                      decoding="async"
                                 src={card.items[1].photo_url}
                                 alt=""
                                 className={`absolute inset-0 ${sizing.photoMaxH} w-auto object-contain rounded-none translate-x-1.5 -translate-y-1.5 rotate-3 shadow-md pointer-events-none opacity-90`}
@@ -635,6 +637,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
                             <div className="relative overflow-hidden rounded-none shadow-[0_10px_25px_rgba(0,0,0,0.32)] group-hover:shadow-[0_20px_45px_rgba(0,0,0,0.5)] transition-shadow duration-500">
                               <img
+                      decoding="async"
                                 src={coverItem.photo_url}
                                 alt={card.guest_name}
                                 className={`${sizing.photoMaxH} w-auto object-contain block rounded-none`}
@@ -728,6 +731,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
               <div className="flex justify-center gap-2.5 overflow-x-auto py-1">
                 {pendingPhotos.map((url, i) => (
                   <img
+                      decoding="async"
                     key={i}
                     src={url}
                     alt={`Preview ${i + 1}`}
@@ -864,6 +868,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
               <div className="flex justify-center gap-2.5 overflow-x-auto py-1">
                 {pendingPhotos.map((url, idx) => (
                   <img
+                      decoding="async"
                     key={idx}
                     src={url}
                     alt={`Hasil ${idx + 1}`}
@@ -992,6 +997,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   <div className="space-y-3.5">
                     <div className="relative rounded-none flex items-center justify-center">
                       <img
+                      decoding="async"
                         src={activeItem.photo_url}
                         alt={selectedAlbum.guest_name}
                         className="w-full max-h-[48vh] object-contain rounded-none shadow-xl"
@@ -1043,6 +1049,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                             }`}
                           >
                             <img
+                      decoding="async"
                               src={it.photo_url}
                               alt={`Thumb ${idx + 1}`}
                               className="w-full h-full object-cover rounded-none"

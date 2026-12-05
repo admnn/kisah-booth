@@ -1,19 +1,19 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { db, EventData, MemoryItem } from "@/lib/firebase";
 import { IconArrowLeft, IconCamera } from "@/components/LuxuryIcons";
+
+const BATCH_SIZE = 12;
 
 export default function EventDownloadPage() {
   return (
     <Suspense
       fallback={
         <main className="min-h-screen paper-grain text-[#1C1917] flex items-center justify-center p-6 select-none">
-          <p className="text-xs uppercase tracking-[0.3em] text-[#8C7A63]">
-            Memuat Galeri Unduhan...
-          </p>
+          <div className="w-6 h-6 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
         </main>
       }
     >
@@ -32,10 +32,21 @@ function EventDownloadContent() {
   const [notFound, setNotFound] = useState(false);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
+
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!slug) return;
     let unsubMemories: (() => void) | null = null;
+
+    try {
+      const cachedEv = sessionStorage.getItem(`kisah_event_${slug}`);
+      if (cachedEv) {
+        setEvent(JSON.parse(cachedEv));
+        setLoading(false);
+      }
+    } catch {}
 
     (async () => {
       try {
@@ -49,6 +60,10 @@ function EventDownloadContent() {
         const docSnap = snap.docs[0];
         const ev = { id: docSnap.id, ...(docSnap.data() as Omit<EventData, "id">) };
         setEvent(ev);
+        setLoading(false);
+        try {
+          sessionStorage.setItem(`kisah_event_${slug}`, JSON.stringify(ev));
+        } catch {}
 
         const qMem = query(
           collection(db, "memories"),
@@ -60,13 +75,11 @@ function EventDownloadContent() {
             id: m.id,
             ...(m.data() as Omit<MemoryItem, "id">),
           }));
-          // Pastikan foto paling baru selalu berada di paling atas
           list.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
           setMemories(list);
         });
       } catch {
         setNotFound(true);
-      } finally {
         setLoading(false);
       }
     })();
@@ -83,6 +96,31 @@ function EventDownloadContent() {
       (item.guest_name || "").toLowerCase().includes(q)
     );
   }, [memories, searchQuery]);
+
+  useEffect(() => {
+    setVisibleCount(BATCH_SIZE);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const target = loadMoreRef.current;
+    if (!target) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setVisibleCount((prev) => Math.min(prev + BATCH_SIZE, filteredPhotos.length));
+        }
+      },
+      { rootMargin: "400px" }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [filteredPhotos.length]);
+
+  const displayedPhotos = useMemo(
+    () => filteredPhotos.slice(0, visibleCount),
+    [filteredPhotos, visibleCount]
+  );
 
   const handleDownloadPhoto = async (item: MemoryItem, index: number, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -152,12 +190,10 @@ function EventDownloadContent() {
     }
   };
 
-  if (loading) {
+  if (loading && !event) {
     return (
       <main className="min-h-screen paper-grain text-[#1C1917] flex items-center justify-center p-6 select-none">
-        <p className="text-xs uppercase tracking-[0.3em] text-[#8C7A63]">
-          Memuat Galeri Unduhan...
-        </p>
+        <div className="w-6 h-6 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
       </main>
     );
   }
@@ -181,7 +217,6 @@ function EventDownloadContent() {
   return (
     <main className="min-h-screen paper-grain text-[#1C1917] px-4 sm:px-6 pt-6 pb-16">
       <div className="max-w-xl w-full mx-auto space-y-6">
-        {/* Header & Navigasi */}
         <header className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <a
@@ -209,7 +244,6 @@ function EventDownloadContent() {
             </p>
           </div>
 
-          {/* Kolom Pencarian Nama */}
           <div className="bg-white/85 backdrop-blur-xl px-4 py-3 rounded-2xl border border-[#C6B18E]/45 shadow-xs">
             <input
               type="text"
@@ -222,8 +256,7 @@ function EventDownloadContent() {
           </div>
         </header>
 
-        {/* Daftar Foto Berderet ke Bawah (Terbaru Paling Atas, Preview Penuh Tanpa Terpotong) */}
-        {filteredPhotos.length === 0 ? (
+        {displayedPhotos.length === 0 ? (
           <div className="text-center py-12 px-6 bg-white/75 backdrop-blur-xl rounded-[28px] border border-[#C6B18E]/40 space-y-2">
             <IconCamera className="w-7 h-7 mx-auto text-[#8C7A63]" />
             <p className="text-sm font-semibold text-[#1C1917]">
@@ -237,7 +270,7 @@ function EventDownloadContent() {
           </div>
         ) : (
           <section className="space-y-6">
-            {filteredPhotos.map((item, idx) => {
+            {displayedPhotos.map((item, idx) => {
               const isSelected = selectedPhotoId === item.id;
               const timeLabel = item.created_at
                 ? new Date(item.created_at).toLocaleTimeString([], {
@@ -252,13 +285,12 @@ function EventDownloadContent() {
                   onClick={() =>
                     setSelectedPhotoId((prev) => (prev === item.id ? null : item.id))
                   }
-                  className={`bg-white/85 backdrop-blur-xl p-3.5 sm:p-4 rounded-[28px] border transition-all duration-300 cursor-pointer overflow-hidden ${
+                  className={`bg-white/85 backdrop-blur-xl p-3.5 sm:p-4 rounded-[28px] border transition-colors duration-200 cursor-pointer overflow-hidden gpu-layer ${
                     isSelected
                       ? "border-[#1C1917] ring-2 ring-[#1C1917]/20 shadow-[0_22px_55px_rgba(0,0,0,0.16)]"
                       : "border-[#C6B18E]/45 shadow-[0_12px_30px_rgba(0,0,0,0.08)] hover:border-[#1C1917]/40"
                   }`}
                 >
-                  {/* Info Pengirim & Waktu di Atas Foto */}
                   <div className="flex items-center justify-between gap-2 pb-3 px-1 min-w-0">
                     <div className="flex items-center gap-2 min-w-0">
                       {idx === 0 && !searchQuery && (
@@ -277,24 +309,22 @@ function EventDownloadContent() {
                     )}
                   </div>
 
-                  {/* Preview Foto Besar, Utuh & 100% Tidak Terpotong */}
                   <div className="w-full rounded-2xl overflow-hidden bg-[#F5F2EB] flex items-center justify-center">
                     <img
                       src={item.photo_url}
                       alt={item.guest_name}
-                      loading="lazy"
+                      loading={idx < 3 ? "eager" : "lazy"}
+                      decoding="async"
                       className="w-full h-auto max-h-[82vh] object-contain block"
                     />
                   </div>
 
-                  {/* Pesan Tamu jika ada */}
                   {item.wish_note && (
                     <p className="mt-3 px-2 text-xs text-[#57534E] italic break-words leading-relaxed">
                       “{item.wish_note}”
                     </p>
                   )}
 
-                  {/* Tombol Unduh Muncul Saat Foto Diklik */}
                   {isSelected ? (
                     <div className="mt-3.5 pt-3 border-t border-[#C6B18E]/30 flex items-center gap-2.5 animate-enter">
                       <button
@@ -320,6 +350,12 @@ function EventDownloadContent() {
                 </article>
               );
             })}
+
+            {visibleCount < filteredPhotos.length && (
+              <div ref={loadMoreRef} className="py-4 flex justify-center">
+                <div className="w-5 h-5 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
+              </div>
+            )}
           </section>
         )}
       </div>

@@ -94,37 +94,38 @@ export default function PhotoboothStudio({
     let cancelled = false;
     (async () => {
       const thumbs: Record<string, string> = {};
-      for (const frame of allFrames) {
-        try {
-          const placeholders: HTMLImageElement[] = [];
-          for (let i = 0; i < frame.shotCount; i++) {
-            const c = document.createElement("canvas");
-            c.width = 360;
-            c.height = 360;
-            const ctx = c.getContext("2d");
-            if (ctx) {
-              ctx.fillStyle = "#E8E1D5";
-              ctx.fillRect(0, 0, 360, 360);
-              ctx.strokeStyle = "#C6B18E";
-              ctx.lineWidth = 4;
-              ctx.strokeRect(12, 12, 336, 336);
-              ctx.fillStyle = "#786D5F";
-              ctx.font = "600 28px sans-serif";
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              ctx.fillText(`Pose ${i + 1}`, 180, 180);
-            }
-            placeholders.push(await loadImage(c.toDataURL("image/png")));
-          }
-          thumbs[frame.id] = await composePhotoboothResult(frame, placeholders, {
-            coupleName,
-            eventDate,
-            venue,
-          });
-        } catch {
-          // lewati jika gagal render salah satu
-        }
-      }
+      await Promise.all(
+        allFrames.map(async (frame) => {
+          try {
+            const placeholders: HTMLImageElement[] = await Promise.all(
+              Array.from({ length: frame.shotCount }, (_, i) => {
+                const c = document.createElement("canvas");
+                c.width = 200;
+                c.height = 200;
+                const ctx = c.getContext("2d");
+                if (ctx) {
+                  ctx.fillStyle = "#E8E1D5";
+                  ctx.fillRect(0, 0, 200, 200);
+                  ctx.strokeStyle = "#C6B18E";
+                  ctx.lineWidth = 3;
+                  ctx.strokeRect(8, 8, 184, 184);
+                  ctx.fillStyle = "#786D5F";
+                  ctx.font = "600 18px sans-serif";
+                  ctx.textAlign = "center";
+                  ctx.textBaseline = "middle";
+                  ctx.fillText(`Pose ${i + 1}`, 100, 100);
+                }
+                return loadImage(c.toDataURL("image/jpeg", 0.75));
+              })
+            );
+            thumbs[frame.id] = await composePhotoboothResult(frame, placeholders, {
+              coupleName,
+              eventDate,
+              venue,
+            });
+          } catch {}
+        })
+      );
       if (!cancelled) setFrameThumbnails(thumbs);
     })();
     return () => {

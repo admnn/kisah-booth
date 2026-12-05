@@ -270,6 +270,7 @@ function LiveWallContent() {
       {hasBgPhoto && event?.bg_photo_url && (
         <div className="fixed inset-0 z-0 pointer-events-none">
           <img
+                      decoding="async"
             src={event.bg_photo_url}
             alt={event.couple_name}
             className="w-full h-full object-cover"
@@ -306,12 +307,14 @@ function LiveWallContent() {
             <div className="relative flex items-center justify-center">
               {incomingAlbum.items.length > 1 && incomingAlbum.items[1] && (
                 <img
+                      decoding="async"
                   src={incomingAlbum.items[1].photo_url}
                   alt=""
                   className="absolute max-h-[50vh] w-auto object-contain rounded-none translate-x-3 translate-y-3 rotate-3 opacity-85 shadow-lg"
                 />
               )}
               <img
+                      decoding="async"
                 src={incomingAlbum.items[0].photo_url}
                 alt={incomingAlbum.guest_name}
                 className="relative z-10 max-h-[52vh] max-w-[82vw] w-auto object-contain rounded-none shadow-[0_28px_70px_rgba(0,0,0,0.42)] block"
@@ -352,6 +355,7 @@ function LiveWallContent() {
                   <div className="relative flex items-center justify-center">
                     {isMoment && alb.items.length > 1 && alb.items[1] && (
                       <img
+                      decoding="async"
                         src={alb.items[1].photo_url}
                         alt=""
                         className={`absolute ${sizing.photoMaxH} w-auto object-contain rounded-none translate-x-1.5 -translate-y-1.5 rotate-3 opacity-80 shadow-xs pointer-events-none`}
@@ -359,6 +363,7 @@ function LiveWallContent() {
                     )}
 
                     <img
+                      decoding="async"
                       src={cover.photo_url}
                       alt={alb.guest_name}
                       className={`relative z-10 ${sizing.photoMaxH} w-auto object-contain rounded-none shadow-[0_8px_20px_rgba(0,0,0,0.28)] block`}
@@ -401,6 +406,7 @@ function LiveWallContent() {
               }`}
             >
               <img
+                      decoding="async"
                 src={qrImageUrl}
                 alt="Scan QR Ikut Berfoto"
                 className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-2xl block bg-white p-1.5 shadow-md shrink-0"
@@ -426,6 +432,7 @@ function LiveWallContent() {
               }`}
             >
               <img
+                      decoding="async"
                 src={downloadQrImageUrl}
                 alt="Scan QR Download Foto"
                 className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-2xl block bg-white p-1.5 shadow-md shrink-0"

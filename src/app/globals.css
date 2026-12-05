@@ -93,3 +93,19 @@
 .eq-bar {
   animation: eqSilk 0.9s ease-in-out infinite;
 }
+
+
+/* Hardware acceleration & smooth scrolling optimization */
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+img {
+  content-visibility: auto;
+}
+
+.gpu-layer {
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
