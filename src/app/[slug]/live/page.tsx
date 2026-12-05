@@ -191,6 +191,7 @@ function LiveWallContent() {
       }
     }
 
+    cards.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
     return cards;
   }, [memories]);
 
@@ -247,7 +248,7 @@ function LiveWallContent() {
   const sizing = getWallItemSizing(Math.max(albumList.length, 1));
 
   const qrImageUrl = joinUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=360x360&data=${encodeURIComponent(joinUrl)}`
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=540x540&margin=8&data=${encodeURIComponent(joinUrl)}`
     : "";
 
   const hasBgPhoto = Boolean(event?.bg_photo_url);
@@ -386,7 +387,7 @@ function LiveWallContent() {
         {/* KIRI: Kartu QR Join */}
         {qrImageUrl && (
           <div
-            className={`flex items-center gap-2.5 sm:gap-3 p-2 pr-4 rounded-[26px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] overflow-hidden min-w-0 sm:shrink-0 ${
+            className={`flex items-center gap-2.5 sm:gap-3 p-3 pr-5 rounded-[28px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] overflow-hidden min-w-0 sm:shrink-0 ${
               isDarkBg
                 ? "bg-gradient-to-br from-white/25 via-white/10 to-transparent border-white/45 text-white"
                 : "bg-gradient-to-br from-white/70 via-white/35 to-white/15 border-[#1C1917]/25 text-[#1C1917]"
@@ -395,13 +396,13 @@ function LiveWallContent() {
             <img
               src={qrImageUrl}
               alt="Scan QR"
-              className="w-11 h-11 sm:w-16 sm:h-16 rounded-2xl block bg-white p-1 shadow-xs shrink-0"
+              className="w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 rounded-2xl block bg-white p-2 shadow-md shrink-0"
             />
             <div className="text-left leading-tight min-w-0">
               <span className="inline-block px-2 py-0.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[8px] uppercase tracking-[0.18em] mb-0.5">
                 Scan QR
               </span>
-              <p className="text-xs sm:text-sm font-semibold truncate">Ikut Berfoto</p>
+              <p className="text-sm sm:text-base font-semibold truncate">Ikut Berfoto</p>
               <p className="text-[9px] sm:text-[10px] opacity-85 truncate">
                 {joinUrl.replace(/^https?:\/\//, "")}
               </p>

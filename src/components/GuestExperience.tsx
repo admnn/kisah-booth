@@ -223,11 +223,9 @@ export default function GuestExperience({ event, customFrames }: Props) {
     mineCards.sort((a, b) => b.created_at - a.created_at);
     otherCards.sort((a, b) => b.created_at - a.created_at);
 
-    const half = Math.floor(otherCards.length / 2);
     return [
-      ...otherCards.slice(0, half),
       ...mineCards,
-      ...otherCards.slice(half),
+      ...otherCards,
     ];
   }, [memories, ownedIds, guestToken]);
 
@@ -584,7 +582,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                             key={card.groupKey}
                             style={{
                               animationDelay: `${Math.min(idx * 35, 300)}ms`,
-                              zIndex: card.isMine ? 30 : 10 + (idx % 10),
+                              zIndex: card.isMine ? 45 - Math.min(idx, 10) : Math.max(10, 34 - idx),
                             }}
                             onClick={() => {
                               setActiveSlideIdx(0);
