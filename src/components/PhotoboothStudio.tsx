@@ -342,7 +342,7 @@ export default function PhotoboothStudio({
     setIsFlashing(true);
     setTimeout(() => setIsFlashing(false), 180);
 
-    return canvas.toDataURL("image/jpeg", 0.92);
+    return canvas.toDataURL("image/jpeg", 1.02);
   };
 
   const handleSingleShotShutter = () => {

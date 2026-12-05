@@ -166,9 +166,11 @@ function EventDownloadContent() {
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
       // Fallback langsung ke URL HD asli dengan parameter attachment jika CORS membatasi fetch
-      const directDownloadUrl = targetHdUrl.includes("firebasestorage.googleapis.com")
-        ? `${targetHdUrl}${targetHdUrl.includes("?") ? "&" : "?"}response-content-disposition=${encodeURIComponent(`attachment; filename="${fileName}"`)}`
-        : targetHdUrl;
+      const directDownloadUrl = targetHdUrl.includes("res.cloudinary.com") && targetHdUrl.includes("/upload/")
+        ? targetHdUrl.replace("/upload/", "/upload/fl_attachment/")
+        : targetHdUrl.includes("firebasestorage.googleapis.com")
+          ? `${targetHdUrl}${targetHdUrl.includes("?") ? "&" : "?"}response-content-disposition=${encodeURIComponent(`attachment; filename="${fileName}"`)}`
+          : targetHdUrl;
       const link = document.createElement("a");
       link.href = directDownloadUrl;
       link.target = "_blank";

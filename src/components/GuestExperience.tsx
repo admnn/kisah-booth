@@ -390,24 +390,45 @@ export default function GuestExperience({ event, customFrames }: Props) {
       for (let i = 0; i < pendingPhotos.length; i++) {
         const rawDataUrl = pendingPhotos[i];
         let originalHdUrl: string | null = null;
-        try {
-          const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
-          const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
-          const formData = new FormData();
-          formData.append("file", rawDataUrl);
-          formData.append("upload_preset", uploadPreset);
-          formData.append("folder", `kisah-booth/${event.id}/originals`);
+        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
+        const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
 
-          const cloudRes = await fetch(
-            `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-            { method: "POST", body: formData }
-          );
-          const cloudData = await cloudRes.json();
-          if (cloudRes.ok && cloudData.secure_url) {
-            originalHdUrl = cloudData.secure_url;
+        // Konversi DataURL ke Blob biner murni agar upload ke Cloudinary stabil & 100% HD tanpa pecah
+        let uploadPayload: Blob | string = rawDataUrl;
+        if (rawDataUrl.startsWith("data:")) {
+          try {
+            const [meta, b64] = rawDataUrl.split(",");
+            const mime = meta.match(/:(.*?);/)?.[1] || "image/jpeg";
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
+            uploadPayload = new Blob([arr], { type: mime });
+          } catch {}
+        }
+
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const formData = new FormData();
+            if (uploadPayload instanceof Blob) {
+              formData.append("file", uploadPayload, `guest_${Date.now()}_${i}.jpg`);
+            } else {
+              formData.append("file", uploadPayload);
+            }
+            formData.append("upload_preset", uploadPreset);
+            formData.append("folder", `kisah-booth/${event.id}/originals`);
+
+            const cloudRes = await fetch(
+              `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+              { method: "POST", body: formData }
+            );
+            const cloudData = await cloudRes.json();
+            if (cloudRes.ok && cloudData.secure_url) {
+              originalHdUrl = cloudData.secure_url;
+              break;
+            }
+          } catch {
+            if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 800));
           }
-        } catch (storageErr) {
-          console.warn("Fallback tanpa Cloudinary untuk foto tamu:", storageErr);
         }
 
         const optimizedPhoto = await compressPhotoForFirestore(rawDataUrl);

@@ -149,7 +149,7 @@ export default function MomentCamera({
     setIsFlashing(true);
     setTimeout(() => setIsFlashing(false), 160);
 
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    const dataUrl = canvas.toDataURL("image/jpeg", 1.0);
     setPhotos((prev) => [...prev, dataUrl]);
   };
 
