@@ -280,7 +280,7 @@ function FolderWatcherPanel({
               // Cloudinary Free Tier membatasi 10MB per file; jika <= 10MB kirim 100% file mentah asli kamera
               let fileToUpload: File | Blob = file;
               if (file.size > 9.8 * 1024 * 1024) {
-                const fullResCanvasUrl = await new Promise<string>((res, rej) => {
+                fileToUpload = await new Promise<Blob>((res, rej) => {
                   const u = URL.createObjectURL(file);
                   const im = new Image();
                   im.onload = () => {
@@ -289,13 +289,15 @@ function FolderWatcherPanel({
                     c.height = im.naturalHeight;
                     c.getContext("2d")?.drawImage(im, 0, 0);
                     URL.revokeObjectURL(u);
-                    res(c.toDataURL("image/jpeg", 0.96));
+                    c.toBlob(
+                      (b) => (b ? res(b) : rej(new Error("Gagal konversi blob HD"))),
+                      "image/jpeg",
+                      0.96
+                    );
                   };
                   im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("Gagal baca resolusi penuh")); };
                   im.src = u;
                 });
-                const blobRes = await fetch(fullResCanvasUrl);
-                fileToUpload = await blobRes.blob();
               }
 
               const formData = new FormData();
@@ -374,7 +376,7 @@ function FolderWatcherPanel({
         );
       } else {
         setStatusLog(
-          `Aktif memantau "${dirHandle.name}" • Semua foto tersinkron (${new Date().toLocaleTimeString()})`
+          `Aktif memantau "${dirHandle.name}" • ${allEntries.length} foto terdeteksi di folder, semua tersinkron (${new Date().toLocaleTimeString()})`
         );
       }
     } catch (err: unknown) {
@@ -488,6 +490,32 @@ function FolderWatcherPanel({
         >
           {folderName ? `Ganti Folder (${folderName})` : "Pilih Folder di Laptop"}
         </button>
+        {isWatching && (
+          <>
+            <button
+              type="button"
+              onClick={() => scanFolderOnce()}
+              className="px-4 py-2.5 bg-[#FAF8F4] text-[#1C1917] border border-[#1C1917]/25 text-xs font-semibold rounded-full hover:bg-white transition cursor-pointer"
+            >
+              Scan Sekarang
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                processedSigsRef.current.clear();
+                fileSizeSnapshotRef.current.clear();
+                setSyncedFiles([]);
+                try {
+                  localStorage.removeItem(`kisah_folder_synced_${targetEventId}`);
+                } catch {}
+                scanFolderOnce();
+              }}
+              className="px-4 py-2.5 bg-[#FAF8F4] text-[#8C7A63] border border-[#C6B18E]/50 text-xs font-medium rounded-full hover:text-[#1C1917] transition cursor-pointer"
+            >
+              Reset &amp; Tarik Ulang
+            </button>
+          </>
+        )}
 
         {folderName && (
           <>
