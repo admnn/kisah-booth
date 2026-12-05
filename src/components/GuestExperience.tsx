@@ -925,204 +925,57 @@ export default function GuestExperience({ event, customFrames }: Props) {
           )}
         </div>
 
-        {/* DUA TOMBOL UTAMA MELAYANG LEBIH TINGGI, BESAR & MUDAH DIPAHAMI */}
+        {/* FLOATING EDITORIAL GLASS CONCIERGE BAR (PHOTOBOOTH & MOMENT — TANPA IKON KAKU) */}
         {view === "home" && (
-          <div className="fixed bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 flex items-center justify-center gap-3.5 sm:gap-5 px-4 w-full max-w-md select-none">
-            {/* Tombol 1: Photobooth */}
-            <button
-              type="button"
-              onClick={handleOpenFrameBooth}
-              aria-label="Photobooth"
-              className={`group relative flex-1 flex items-center gap-3 pl-3 pr-4 sm:pr-5 py-2.5 sm:py-3 rounded-full shadow-[0_22px_50px_rgba(0,0,0,0.42)] backdrop-blur-xl border-2 transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 min-w-0 ${
-                isFrameLimitReached
-                  ? "opacity-55 bg-[#1C1917] text-white border-white/30"
-                  : "bg-[#1C1917]/95 text-[#FAF8F4] border-[#C6B18E]/80"
-              }`}
-            >
-              <span className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#C6B18E] text-[#1C1917] flex items-center justify-center shrink-0 shadow-md transition-transform duration-300 group-hover:rotate-6 group-hover:scale-105">
-                {!isFrameLimitReached && (
-                  <span className="absolute inset-0 rounded-full bg-[#C6B18E]/45 animate-ping pointer-events-none" />
-                )}
-                <IconFrame className="w-5 h-5 relative z-10" />
-              </span>
-              <div className="text-left leading-snug min-w-0">
-                <p className="text-sm sm:text-base font-bold tracking-tight truncate">
+          <div className="fixed bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 w-full max-w-md select-none">
+            <div className="relative flex items-stretch p-1.5 rounded-full bg-[#1C1917]/90 backdrop-blur-2xl border border-[#C6B18E]/45 shadow-[0_24px_60px_rgba(28,25,23,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]">
+              {/* Sisi Kiri: Photobooth */}
+              <button
+                type="button"
+                onClick={handleOpenFrameBooth}
+                aria-label="Photobooth"
+                className={`group relative flex-1 flex flex-col items-center justify-center py-3 px-4 rounded-full transition-all duration-300 cursor-pointer active:scale-[0.97] overflow-hidden ${
+                  isFrameLimitReached
+                    ? "opacity-45 text-[#FAF8F4]"
+                    : "bg-gradient-to-b from-[#FAF8F4] to-[#EFE9DF] text-[#1C1917] shadow-[0_6px_20px_rgba(0,0,0,0.22)] hover:brightness-105"
+                }`}
+              >
+                <span className="flex items-center gap-1.5 text-[9px] uppercase tracking-[0.26em] text-[#8C7A63] font-semibold">
+                  {!isFrameLimitReached && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#B59A72] animate-pulse" />
+                  )}
+                  <span>Studio • {usedFrameCount}/{MAX_FRAME_SESSIONS}</span>
+                </span>
+                <span className="mt-0.5 text-sm sm:text-base font-semibold tracking-tight">
                   Photobooth
-                </p>
-                <p className="text-[10px] sm:text-[11px] text-[#C6B18E] font-medium truncate">
-                  Bingkai • {usedFrameCount}/{MAX_FRAME_SESSIONS}
-                </p>
-              </div>
-            </button>
+                </span>
+              </button>
 
-            {/* Tombol 2: Moment */}
-            <button
-              type="button"
-              onClick={handleOpenMomentCam}
-              aria-label="Moment"
-              className={`group relative flex-1 flex items-center gap-3 pl-3 pr-4 sm:pr-5 py-2.5 sm:py-3 rounded-full shadow-[0_22px_50px_rgba(0,0,0,0.38)] backdrop-blur-xl border-2 transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 min-w-0 ${
-                isMomentLimitReached
-                  ? "opacity-55 bg-white text-[#1C1917] border-[#1C1917]/20"
-                  : "bg-white/95 text-[#1C1917] border-[#1C1917]/25"
-              }`}
-            >
-              <span className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#1C1917] text-[#FAF8F4] flex items-center justify-center shrink-0 shadow-md transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105">
-                <IconCamera className="w-5 h-5 relative z-10" />
-              </span>
-              <div className="text-left leading-snug min-w-0">
-                <p className="text-sm sm:text-base font-bold tracking-tight truncate">
+              {/* Garis Pemisah Tipis */}
+              <div className="w-px my-2.5 mx-1 bg-gradient-to-b from-transparent via-[#C6B18E]/40 to-transparent shrink-0" />
+
+              {/* Sisi Kanan: Moment */}
+              <button
+                type="button"
+                onClick={handleOpenMomentCam}
+                aria-label="Moment"
+                className={`group relative flex-1 flex flex-col items-center justify-center py-3 px-4 rounded-full transition-all duration-300 cursor-pointer active:scale-[0.97] overflow-hidden ${
+                  isMomentLimitReached
+                    ? "opacity-45 text-[#FAF8F4]"
+                    : "text-[#FAF8F4] hover:bg-white/10"
+                }`}
+              >
+                <span className="text-[9px] uppercase tracking-[0.26em] text-[#C6B18E] font-medium">
+                  Bebas • {usedMomentCount}/{MAX_MOMENT_SESSIONS}
+                </span>
+                <span className="mt-0.5 text-sm sm:text-base font-semibold tracking-tight">
                   Moment
-                </p>
-                <p className="text-[10px] sm:text-[11px] text-[#57534E] font-medium truncate">
-                  Foto Bebas • {usedMomentCount}/{MAX_MOMENT_SESSIONS}
-                </p>
-              </div>
-            </button>
-          </div>
-        )}
-
-        {/* POP-UP DETAIL GAMBAR TRANSPARAN DENGAN OUTLINE ROUNDED */}
-        {selectedAlbum && selectedAlbum.items.length > 0 && (
-          <div
-            onClick={() => setSelectedAlbumKey(null)}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-enter"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-black/40 backdrop-blur-xl text-white max-w-md w-full p-5 sm:p-6 rounded-[32px] space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.45)] border border-white/45 max-h-[90vh] overflow-y-auto overflow-x-hidden"
-            >
-              <div className="flex justify-between items-center gap-2 border-b border-white/20 pb-3 min-w-0">
-                <div className="min-w-0">
-                  <p className="text-base font-semibold truncate">{selectedAlbum.guest_name}</p>
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/75 truncate">
-                    {selectedAlbum.memory_type === "moment"
-                      ? `Galeri Share Moment (${selectedAlbum.items.length} Foto)`
-                      : "Photobooth Frame"}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAlbumKey(null)}
-                  className="px-4 py-1.5 bg-white text-[#1C1917] font-semibold text-xs rounded-full shadow hover:opacity-90 transition cursor-pointer shrink-0"
-                >
-                  Tutup
-                </button>
-              </div>
-
-              {(() => {
-                const safeIdx = Math.min(activeSlideIdx, selectedAlbum.items.length - 1);
-                const activeItem = selectedAlbum.items[safeIdx];
-
-                return (
-                  <div className="space-y-3.5">
-                    <div className="relative rounded-none flex items-center justify-center">
-                      <img
-                      decoding="async"
-                        src={activeItem.photo_url}
-                        alt={selectedAlbum.guest_name}
-                        className="w-full max-h-[48vh] object-contain rounded-none shadow-xl"
-                      />
-
-                      {selectedAlbum.items.length > 1 && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setActiveSlideIdx(
-                                (safeIdx - 1 + selectedAlbum.items.length) %
-                                  selectedAlbum.items.length
-                              )
-                            }
-                            aria-label="Foto sebelumnya"
-                            className="absolute left-3 w-8 h-8 rounded-full bg-[#1C1917] text-white flex items-center justify-center shadow"
-                          >
-                            <IconArrowLeft className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setActiveSlideIdx((safeIdx + 1) % selectedAlbum.items.length)
-                            }
-                            aria-label="Foto berikutnya"
-                            className="absolute right-3 w-8 h-8 rounded-full bg-[#1C1917] text-white flex items-center justify-center shadow"
-                          >
-                            <IconArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="absolute bottom-3 right-3 px-3 py-0.5 rounded-full bg-[#1C1917]/85 text-white text-[10px] tracking-widest">
-                            {safeIdx + 1} / {selectedAlbum.items.length}
-                          </span>
-                        </>
-                      )}
-                    </div>
-
-                    {selectedAlbum.items.length > 1 && (
-                      <div className="flex gap-2 overflow-x-auto pb-1 justify-center">
-                        {selectedAlbum.items.map((it, idx) => (
-                          <button
-                            key={it.id}
-                            type="button"
-                            onClick={() => setActiveSlideIdx(idx)}
-                            className={`shrink-0 w-14 aspect-[3/4] rounded-none transition ${
-                              idx === safeIdx
-                                ? "ring-2 ring-white scale-105"
-                                : "opacity-55"
-                            }`}
-                          >
-                            <img
-                      decoding="async"
-                              src={it.photo_url}
-                              alt={`Thumb ${idx + 1}`}
-                              className="w-full h-full object-cover rounded-none"
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    {selectedAlbum.wish_note && (
-                      <p className="text-xs text-center text-white bg-white/10 py-2.5 px-4 rounded-2xl border border-white/25 break-words leading-relaxed">
-                        “{selectedAlbum.wish_note}”
-                      </p>
-                    )}
-
-                    {selectedAlbum.audio_url && (
-                      <audio
-                        src={selectedAlbum.audio_url}
-                        controls
-                        className="w-full h-9 rounded-full"
-                      />
-                    )}
-
-                    <div className="flex gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadToDevice(
-                            activeItem.photo_url,
-                            `${selectedAlbum.guest_name}-${safeIdx + 1}`
-                          )
-                        }
-                        className="flex-1 py-2.5 px-3 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow cursor-pointer truncate"
-                      >
-                        Unduh Foto Ini
-                      </button>
-                      {selectedAlbum.isMine && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSingleItem(activeItem.id)}
-                          className="px-4 py-2.5 bg-[#7F2933] text-white text-xs font-semibold rounded-full shadow cursor-pointer shrink-0"
-                        >
-                          Hapus
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
+                </span>
+              </button>
             </div>
           </div>
         )}
-      </main>
+    </main>
     </div>
   );
 }
