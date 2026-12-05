@@ -493,36 +493,36 @@ export default function GuestExperience({ event, customFrames }: Props) {
   const getClusterPhotoSizing = (total: number) => {
     if (total <= 4) {
       return {
-        containerMaxW: "max-w-xl",
-        photoMaxH: "max-h-[26vh] sm:max-h-[30vh]",
-        overlap: "-m-2 sm:-m-3",
+        containerMaxW: "max-w-2xl",
+        photoMaxH: "max-h-[32vh] sm:max-h-[36vh]",
+        overlap: "-m-1.5 sm:-m-2",
       };
     }
     if (total <= 9) {
       return {
-        containerMaxW: "max-w-2xl",
-        photoMaxH: "max-h-[20vh] sm:max-h-[23vh]",
-        overlap: "-m-2 sm:-m-2.5",
+        containerMaxW: "max-w-3xl",
+        photoMaxH: "max-h-[27vh] sm:max-h-[31vh]",
+        overlap: "-m-1.5 sm:-m-2",
       };
     }
     if (total <= 16) {
       return {
-        containerMaxW: "max-w-3xl",
-        photoMaxH: "max-h-[15.5vh] sm:max-h-[18vh]",
-        overlap: "-m-1.5 sm:-m-2",
+        containerMaxW: "max-w-4xl",
+        photoMaxH: "max-h-[24vh] sm:max-h-[28vh]",
+        overlap: "-m-1 sm:-m-1.5",
       };
     }
     if (total <= 28) {
       return {
-        containerMaxW: "max-w-4xl",
-        photoMaxH: "max-h-[12.5vh] sm:max-h-[14.5vh]",
-        overlap: "-m-1.5",
+        containerMaxW: "max-w-5xl",
+        photoMaxH: "max-h-[22vh] sm:max-h-[25vh]",
+        overlap: "-m-1",
       };
     }
     return {
       containerMaxW: "max-w-5xl",
-      photoMaxH: "max-h-[10vh] sm:max-h-[11.5vh]",
-      overlap: "-m-1",
+      photoMaxH: "max-h-[20vh] sm:max-h-[24vh]",
+      overlap: "-m-0.5 sm:-m-1",
     };
   };
 
@@ -531,7 +531,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
   return (
     <div
       className={`relative paper-grain ${
-        isWallHome ? "h-[100dvh] w-screen overflow-hidden" : "min-h-[100dvh]"
+        isWallHome ? "h-[100dvh] w-screen overflow-y-auto overflow-x-hidden" : "min-h-[100dvh]"
       }`}
     >
       {/* Foto Prewedding Murni Tanpa Overlay Warna */}
@@ -640,7 +640,9 @@ export default function GuestExperience({ event, customFrames }: Props) {
                               setActiveSlideIdx(0);
                               setSelectedAlbumKey(card.groupKey);
                             }}
-                            className={`animate-enter group relative ${sizing.overlap} cursor-pointer transition-all duration-500 hover:z-40 hover:rotate-0 hover:scale-110 ${tilt}`}
+                            role="button"
+                            tabIndex={0}
+                            className={`touch-manipulation pointer-events-auto cursor-pointer animate-enter group relative ${sizing.overlap} transition-all duration-500 hover:z-40 hover:rotate-0 hover:scale-110 ${tilt}`}
                           >
                             {isAlbum && card.items[1] && (
                               <img
