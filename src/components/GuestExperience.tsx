@@ -428,11 +428,46 @@ export default function GuestExperience({ event, customFrames }: Props) {
     setActiveSlideIdx(0);
   };
 
-  const downloadToDevice = (url: string, name = guestName) => {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${event.slug}-${name || "keepsake"}.jpg`;
-    link.click();
+  const downloadToDevice = async (url: string, name = guestName) => {
+    const fileName = `${event.slug}-${name || "keepsake"}.jpg`;
+    const isIOS =
+      typeof navigator !== "undefined" &&
+      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+
+      if (isIOS) {
+        const file = new File([blob], fileName, { type: "image/jpeg" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: event.couple_name,
+          });
+          return;
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, "_blank");
+        return;
+      }
+
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.click();
+    }
   };
 
   const shareToSocial = async (url: string) => {

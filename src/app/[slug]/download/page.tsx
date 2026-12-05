@@ -84,18 +84,51 @@ function EventDownloadContent() {
     );
   }, [memories, searchQuery]);
 
-  const handleDownloadPhoto = (item: MemoryItem, index: number, e: React.MouseEvent) => {
+  const handleDownloadPhoto = async (item: MemoryItem, index: number, e: React.MouseEvent) => {
     e.stopPropagation();
     const safeName = (item.guest_name || "tamu")
       .trim()
       .replace(/[^a-zA-Z0-9-_]+/g, "-")
       .toLowerCase();
-    const link = document.createElement("a");
-    link.href = item.photo_url;
-    link.download = `${slug}-foto-${index + 1}-${safeName}.jpg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const fileName = `${slug}-foto-${index + 1}-${safeName}.jpg`;
+    const isIOS =
+      typeof navigator !== "undefined" &&
+      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+    try {
+      const res = await fetch(item.photo_url);
+      const blob = await res.blob();
+
+      if (isIOS) {
+        const file = new File([blob], fileName, { type: "image/jpeg" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: event?.couple_name || "Kisah Booth",
+          });
+          return;
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, "_blank");
+        return;
+      }
+
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      const link = document.createElement("a");
+      link.href = item.photo_url;
+      link.download = fileName;
+      link.click();
+    }
   };
 
   const handleSharePhoto = async (item: MemoryItem, index: number, e: React.MouseEvent) => {
