@@ -67,6 +67,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
   const [recordSeconds, setRecordSeconds] = useState(0);
 
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgressPct, setUploadProgressPct] = useState<number>(0);
   const [uploadError, setUploadError] = useState<string>("");
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [isLoadingMemories, setIsLoadingMemories] = useState<boolean>(true);
@@ -371,6 +372,36 @@ export default function GuestExperience({ event, customFrames }: Props) {
       img.src = dataUrl;
     });
 
+  const uploadBlobWithXhrProgress = (
+    formData: FormData,
+    url: string,
+    onPct: (pct: number) => void
+  ): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          onPct(Math.min(95, Math.max(5, Math.round((ev.loaded / ev.total) * 100))));
+        }
+      };
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText);
+          if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) {
+            onPct(100);
+            resolve(data.secure_url);
+          } else {
+            reject(new Error(data?.error?.message || `HTTP ${xhr.status}`));
+          }
+        } catch {
+          reject(new Error("Respon server tidak valid"));
+        }
+      };
+      xhr.onerror = () => reject(new Error("Koneksi terputus saat mengunggah"));
+      xhr.send(formData);
+    });
+
   const handlePublishMemory = async () => {
     if (activeMode === "frame" && isFrameLimitReached) return;
     if (activeMode === "moment" && isMomentLimitReached) return;
@@ -381,31 +412,38 @@ export default function GuestExperience({ event, customFrames }: Props) {
     }
 
     setIsUploading(true);
+    setUploadProgressPct(4);
     setUploadError("");
 
     try {
       const newIds: string[] = [];
       const baseTime = Date.now();
+      const totalItems = Math.max(1, pendingPhotos.length);
+      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
+      const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
 
       for (let i = 0; i < pendingPhotos.length; i++) {
         const rawDataUrl = pendingPhotos[i];
-        let originalHdUrl: string | null = null;
-        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
-        const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
+        const itemBasePct = Math.round((i / totalItems) * 100);
+        const itemSpanPct = Math.round(100 / totalItems);
 
-        // Konversi DataURL ke Blob biner murni agar upload ke Cloudinary stabil & 100% HD tanpa pecah
-        let uploadPayload: Blob | string = rawDataUrl;
-        if (rawDataUrl.startsWith("data:")) {
-          try {
-            const [meta, b64] = rawDataUrl.split(",");
-            const mime = meta.match(/:(.*?);/)?.[1] || "image/jpeg";
-            const bin = atob(b64);
-            const arr = new Uint8Array(bin.length);
-            for (let k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
-            uploadPayload = new Blob([arr], { type: mime });
-          } catch {}
+        // Jalankan konversi Blob native (tanpa blokir UI) & kompresi thumbnail ringan secara paralel
+        const [uploadPayload, optimizedPhoto] = await Promise.all([
+          rawDataUrl.startsWith("data:")
+            ? fetch(rawDataUrl)
+                .then((r) => r.blob())
+                .catch(() => rawDataUrl as Blob | string)
+            : Promise.resolve(rawDataUrl as Blob | string),
+          compressPhotoForFirestore(rawDataUrl),
+        ]);
+
+        const attachAudio = i === 0 ? audioDataUrl || null : null;
+        const totalBytes = optimizedPhoto.length + (attachAudio ? attachAudio.length : 0);
+        if (totalBytes > 950000) {
+          throw new Error("Ukuran file terlalu besar. Hapus suara atau ulangi foto.");
         }
 
+        let originalHdUrl: string | null = null;
         for (let attempt = 1; attempt <= 3; attempt++) {
           try {
             const formData = new FormData();
@@ -417,26 +455,21 @@ export default function GuestExperience({ event, customFrames }: Props) {
             formData.append("upload_preset", uploadPreset);
             formData.append("folder", `kisah-booth/${event.id}/originals`);
 
-            const cloudRes = await fetch(
+            originalHdUrl = await uploadBlobWithXhrProgress(
+              formData,
               `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-              { method: "POST", body: formData }
+              (subPct) => {
+                const overall = Math.min(
+                  98,
+                  itemBasePct + Math.round((subPct / 100) * (itemSpanPct * 0.9))
+                );
+                setUploadProgressPct(Math.max(5, overall));
+              }
             );
-            const cloudData = await cloudRes.json();
-            if (cloudRes.ok && cloudData.secure_url) {
-              originalHdUrl = cloudData.secure_url;
-              break;
-            }
+            break;
           } catch {
-            if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 800));
+            if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 600));
           }
-        }
-
-        const optimizedPhoto = await compressPhotoForFirestore(rawDataUrl);
-        const attachAudio = i === 0 ? audioDataUrl || null : null;
-        const totalBytes = optimizedPhoto.length + (attachAudio ? attachAudio.length : 0);
-
-        if (totalBytes > 950000) {
-          throw new Error("Ukuran file terlalu besar. Hapus suara atau ulangi foto.");
         }
 
         const docRef = await addDoc(collection(db, "memories"), {
@@ -452,12 +485,14 @@ export default function GuestExperience({ event, customFrames }: Props) {
           created_at: baseTime + i,
         });
         newIds.push(docRef.id);
+        setUploadProgressPct(Math.min(100, itemBasePct + itemSpanPct));
       }
 
       localStorage.setItem("kisah_guest_name", guestName.trim());
       const updatedOwned = [...ownedIds, ...newIds];
       setOwnedIds(updatedOwned);
       localStorage.setItem(`owned_${event.id}`, JSON.stringify(updatedOwned));
+      setUploadProgressPct(100);
 
       setView("result");
     } catch (err: unknown) {
@@ -465,6 +500,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
       setUploadError(msg);
     } finally {
       setIsUploading(false);
+      setUploadProgressPct(0);
     }
   };
 
@@ -961,9 +997,21 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     type="button"
                     disabled={isUploading}
                     onClick={handlePublishMemory}
-                    className="w-2/3 py-3 px-3 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg disabled:opacity-50 cursor-pointer truncate"
+                    className="relative w-2/3 py-3 px-3 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg cursor-pointer overflow-hidden disabled:cursor-wait"
                   >
-                    {isUploading ? "Menyimpan..." : "Tempel ke Dinding"}
+                    {isUploading && (
+                      <span
+                        className="absolute inset-y-0 left-0 bg-white/25 transition-all duration-150"
+                        style={{ width: `${uploadProgressPct}%` }}
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {isUploading
+                        ? uploadProgressPct >= 100
+                          ? "Tersimpan • 100%"
+                          : `Menyimpan HD... ${uploadProgressPct}%`
+                        : "Tempel ke Dinding"}
+                    </span>
                   </button>
                 </div>
               </div>
