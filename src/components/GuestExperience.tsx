@@ -1041,12 +1041,13 @@ export default function GuestExperience({ event, customFrames }: Props) {
               setPlayingAudioId(null);
             }
 
-            await deleteDoc(doc(db, "events", event.id, "memories", currentSlide.id));
+            await deleteDoc(doc(db, "memories", currentSlide.id));
+            setMemories((prev) => prev.filter((m) => m.id !== currentSlide.id));
 
             setOwnedIds((prev) => {
               const updated = prev.filter((id) => id !== currentSlide.id);
               try {
-                localStorage.setItem(`kisah_owned_${event.id}`, JSON.stringify(updated));
+                localStorage.setItem(`owned_${event.id}`, JSON.stringify(updated));
               } catch {
                 // Abaikan jika storage dibatasi
               }
