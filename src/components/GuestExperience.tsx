@@ -591,7 +591,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
           }`}
         >
           {view === "home" && (
-            <section className="animate-enter w-full min-h-full flex items-center justify-center px-2 py-2">
+            <section className="relative z-20 pointer-events-auto animate-enter w-full min-h-full flex items-center justify-center px-2 py-2">
               {isLoadingMemories ? (
                 <div className="flex flex-col items-center justify-center py-12 px-6 text-center space-y-3 animate-enter">
                   <div className="w-8 h-8 rounded-full border-2 border-[#C6B18E]/40 border-t-[#1C1917] animate-spin" />
