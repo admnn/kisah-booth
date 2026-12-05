@@ -63,7 +63,6 @@ export default function PhotoboothStudio({
     [customFrames]
   );
 
-  // Tahap: select-frame -> camera -> confirm-shot -> preview
   const [step, setStep] = useState<"select-frame" | "camera" | "confirm-shot" | "preview">("select-frame");
   const [selectedFrame, setSelectedFrame] = useState<FrameOption>(allFrames[0]);
   const [frameThumbnails, setFrameThumbnails] = useState<Record<string, string>>({});
@@ -77,6 +76,7 @@ export default function PhotoboothStudio({
   const [filter, setFilter] = useState<FilterType>("none");
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [timerSec, setTimerSec] = useState<number>(3);
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [shots, setShots] = useState<string[]>([]);
   const [pendingShot, setPendingShot] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -87,6 +87,7 @@ export default function PhotoboothStudio({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const hwZoomSupportedRef = useRef<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,21 +136,54 @@ export default function PhotoboothStudio({
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    hwZoomSupportedRef.current = false;
+  };
+
+  const applyZoom = async (targetZoom: number) => {
+    const clamped = Math.min(2.5, Math.max(1, Number(targetZoom.toFixed(1))));
+    setZoomLevel(clamped);
+
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (track && hwZoomSupportedRef.current) {
+      try {
+        const caps = track.getCapabilities() as MediaTrackCapabilities & {
+          zoom?: { min: number; max: number };
+        };
+        if (caps.zoom) {
+          const hwVal = Math.min(caps.zoom.max, Math.max(caps.zoom.min, clamped));
+          await track.applyConstraints({
+            advanced: [{ zoom: hwVal } as MediaTrackConstraintSet],
+          });
+        }
+      } catch {
+        // fallback ke digital zoom
+      }
+    }
   };
 
   const startCamera = async (mode: "user" | "environment" = facingMode) => {
     stopCamera();
     setCameraError("");
+    setZoomLevel(1);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: mode,
-          width: { ideal: 1280 },
-          height: { ideal: 960 },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
         },
         audio: false,
       });
       streamRef.current = stream;
+
+      const track = stream.getVideoTracks()[0];
+      if (track && typeof track.getCapabilities === "function") {
+        const caps = track.getCapabilities() as MediaTrackCapabilities & {
+          zoom?: { min: number; max: number };
+        };
+        hwZoomSupportedRef.current = Boolean(caps.zoom);
+      }
+
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
@@ -172,41 +206,62 @@ export default function PhotoboothStudio({
     return () => stopCamera();
   }, [step, facingMode]);
 
+  // Rasio slot aktif menyesuaikan tiap pose di frame (bisa portrait, square, atau landscape)
   const activeSlotIndex = Math.min(shots.length, selectedFrame.shotCount - 1);
-  const activeSlotRatio = React.useMemo(() => {
+  const activeSlotInfo = React.useMemo(() => {
     if (selectedFrame.layout === "custom" && selectedFrame.slots?.[activeSlotIndex]) {
       const s = selectedFrame.slots[activeSlotIndex];
-      if (s.w > 0 && s.h > 0) return s.w / s.h;
+      if (s.w > 0 && s.h > 0) {
+        const ratio = s.w / s.h;
+        const label =
+          Math.abs(ratio - 1) < 0.08
+            ? "Square 1:1"
+            : ratio > 1
+            ? `Landscape ${Math.round(s.w)}×${Math.round(s.h)}`
+            : `Portrait ${Math.round(s.w)}×${Math.round(s.h)}`;
+        return { ratio, label };
+      }
     }
-    if (selectedFrame.layout === "strip3") return 460 / 350;
-    if (selectedFrame.layout === "grid4") return 375 / 440;
-    if (selectedFrame.layout === "single") return 760 / 920;
-    return 4 / 3;
+    if (selectedFrame.layout === "strip3") {
+      return { ratio: 460 / 350, label: "Landscape 4:3" };
+    }
+    if (selectedFrame.layout === "grid4") {
+      return { ratio: 375 / 440, label: "Portrait 3:4" };
+    }
+    if (selectedFrame.layout === "single") {
+      return { ratio: 760 / 920, label: "Portrait 4:5" };
+    }
+    return { ratio: 3 / 4, label: "Portrait 3:4" };
   }, [selectedFrame, activeSlotIndex]);
 
   const captureSingleFrame = (): string | null => {
     const video = videoRef.current;
     if (!video) return null;
 
-    const vw = video.videoWidth || 1024;
-    const vh = video.videoHeight || 768;
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 720;
     const videoRatio = vw / vh;
+    const targetRatio = activeSlotInfo.ratio;
 
-    let sx = 0;
-    let sy = 0;
-    let sWidth = vw;
-    let sHeight = vh;
+    let baseW = vw;
+    let baseH = vh;
 
-    if (videoRatio > activeSlotRatio) {
-      sWidth = vh * activeSlotRatio;
-      sx = (vw - sWidth) / 2;
+    if (videoRatio > targetRatio) {
+      baseW = vh * targetRatio;
     } else {
-      sHeight = vw / activeSlotRatio;
-      sy = (vh - sHeight) / 2;
+      baseH = vw / targetRatio;
     }
 
-    const outW = 1000;
-    const outH = Math.round(outW / activeSlotRatio);
+    // Jika zoom ditangani digital (bukan hardware zoom), perkecil area crop secara proporsional
+    const effectiveDigitalZoom = hwZoomSupportedRef.current ? 1 : zoomLevel;
+    const sWidth = baseW / effectiveDigitalZoom;
+    const sHeight = baseH / effectiveDigitalZoom;
+    const sx = (vw - sWidth) / 2;
+    const sy = (vh - sHeight) / 2;
+
+    const outW = targetRatio >= 1 ? 1200 : Math.round(1200 * targetRatio);
+    const outH = targetRatio >= 1 ? Math.round(1200 / targetRatio) : 1200;
+
     const canvas = document.createElement("canvas");
     canvas.width = outW;
     canvas.height = outH;
@@ -228,7 +283,6 @@ export default function PhotoboothStudio({
     return canvas.toDataURL("image/jpeg", 0.92);
   };
 
-  // Jepret SATU pose lalu masuk ke tahap konfirmasi per-pose
   const handleSingleShotShutter = () => {
     if (countdown !== null) return;
 
@@ -260,7 +314,6 @@ export default function PhotoboothStudio({
     }, 1000);
   };
 
-  // Konfirmasi pose saat ini: simpan ke daftar, lalu lanjut pose berikutnya atau susun hasil akhir
   const handleConfirmCurrentShot = async () => {
     if (!pendingShot) return;
     const updatedShots = [...shots, pendingShot];
@@ -272,7 +325,6 @@ export default function PhotoboothStudio({
       return;
     }
 
-    // Semua pose selesai -> susun ke dalam frame
     setIsComposing(true);
     try {
       const imgElements = await Promise.all(updatedShots.map(loadImage));
@@ -296,27 +348,28 @@ export default function PhotoboothStudio({
   };
 
   const isBusy = countdown !== null || isComposing;
+  const visualScale = hwZoomSupportedRef.current ? 1 : zoomLevel;
 
   /* =========================================================================
-     TAHAP 1: PILIH BINGKAI VISUAL (POP-UP TRANSPARAN OUTLINE ROUNDED)
+     TAHAP 1: PILIH BINGKAI VISUAL
      ========================================================================= */
   if (step === "select-frame") {
     return (
       <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-xl w-full mx-auto overflow-hidden">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#1C1917] text-xs font-medium shadow hover:opacity-90 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#1C1917] text-xs font-medium shadow hover:opacity-90 transition cursor-pointer shrink-0"
           >
             <IconArrowLeft className="w-3.5 h-3.5" />
             <span>Kembali</span>
           </button>
-          <div className="text-right">
-            <p className="text-[9px] uppercase tracking-[0.24em] text-white/75">
+          <div className="text-right min-w-0">
+            <p className="text-[9px] uppercase tracking-[0.24em] text-white/75 truncate">
               Langkah 1 / 3
             </p>
-            <h2 className="text-base sm:text-lg font-semibold">Pilih Bingkai Foto</h2>
+            <h2 className="text-base sm:text-lg font-semibold truncate">Pilih Bingkai Foto</h2>
           </div>
         </div>
 
@@ -333,7 +386,7 @@ export default function PhotoboothStudio({
               <div
                 key={frame.id}
                 onClick={() => setSelectedFrame(frame)}
-                className={`snap-center shrink-0 w-44 sm:w-48 p-3 rounded-[24px] border transition-all duration-300 cursor-pointer flex flex-col items-center gap-2.5 ${
+                className={`snap-center shrink-0 w-44 sm:w-48 p-3 rounded-[24px] border transition-all duration-300 cursor-pointer flex flex-col items-center gap-2.5 overflow-hidden ${
                   isSelected
                     ? "bg-white/25 border-white ring-2 ring-white/50 scale-[1.03] shadow-xl"
                     : "bg-white/10 border-white/25 opacity-80 hover:opacity-100"
@@ -353,11 +406,11 @@ export default function PhotoboothStudio({
                   )}
                 </div>
 
-                <div className="text-center w-full">
+                <div className="text-center w-full min-w-0">
                   <p className="text-xs font-semibold text-white truncate">
                     {frame.name}
                   </p>
-                  <p className="text-[10px] text-white/75">
+                  <p className="text-[10px] text-white/75 truncate">
                     {frame.shotCount} Pose Foto
                   </p>
                 </div>
@@ -373,81 +426,37 @@ export default function PhotoboothStudio({
             setPendingShot(null);
             setStep("camera");
           }}
-          className="w-full py-3.5 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-2 hover:opacity-90 transition cursor-pointer"
+          className="w-full py-3.5 px-4 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-2 hover:opacity-90 transition cursor-pointer"
         >
-          <IconCamera className="w-4 h-4" />
-          <span>Gunakan Bingkai Ini &amp; Buka Kamera</span>
-          <IconArrowRight className="w-3.5 h-3.5" />
+          <IconCamera className="w-4 h-4 shrink-0" />
+          <span className="truncate">Gunakan Bingkai Ini &amp; Buka Kamera</span>
+          <IconArrowRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       </div>
     );
   }
 
   /* =========================================================================
-     TAHAP 2A: KAMERA PER-JEPRET (SHUTTER, FILTER, TIMER DI DALAM LAYAR KAMERA)
+     TAHAP 2A: KAMERA DENGAN BENTUK & GUIDE DINAMIS SESUAI SLOT POSE + ZOOM
      ========================================================================= */
   if (step === "camera") {
     return (
-      <div className="animate-enter max-w-md mx-auto">
-        <div
-          style={{ aspectRatio: `${activeSlotRatio}` }}
-          className="relative w-full max-h-[78vh] min-h-[440px] mx-auto overflow-hidden rounded-[32px] bg-[#121110] border border-white/45 shadow-2xl"
-        >
-          {cameraError ? (
-            <div className="h-full flex flex-col items-center justify-center p-6 text-center text-white space-y-3">
-              <p className="text-xs leading-relaxed">{cameraError}</p>
-              <button
-                type="button"
-                onClick={() => startCamera(facingMode)}
-                className="px-5 py-2.5 bg-white text-black rounded-full text-xs font-medium"
-              >
-                Aktifkan Kamera
-              </button>
-            </div>
-          ) : (
-            <>
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                style={{
-                  filter: FILTERS.find((f) => f.id === filter)?.css || "none",
-                  transform: facingMode === "user" ? "scaleX(-1)" : "none",
-                }}
-                className="w-full h-full object-cover"
-              />
-
-              {/* PATOKAN GUIDE SESUAI RASIO SLOT FRAME TERPILIH */}
-              <div className="absolute inset-x-4 top-14 bottom-28 border-2 border-dashed border-white/70 rounded-2xl pointer-events-none flex flex-col justify-between p-2.5">
-                <div className="flex justify-between">
-                  <span className="w-4 h-4 border-t-2 border-l-2 border-[#C6B18E]" />
-                  <span className="w-4 h-4 border-t-2 border-r-2 border-[#C6B18E]" />
-                </div>
-                <span className="self-center px-3 py-0.5 rounded-full bg-black/45 backdrop-blur-xs text-white text-[9px] tracking-widest uppercase">
-                  Pose {shots.length + 1} dari {selectedFrame.shotCount}
-                </span>
-                <div className="flex justify-between">
-                  <span className="w-4 h-4 border-b-2 border-l-2 border-[#C6B18E]" />
-                  <span className="w-4 h-4 border-b-2 border-r-2 border-[#C6B18E]" />
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* BARIS ATAS DI DALAM KAMERA */}
-          <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
+      <div className="animate-enter max-w-lg w-full mx-auto space-y-3">
+        {/* Wadah Kamera Utama dengan Baris Atas & Bawah Terpisah Rapi */}
+        <div className="relative w-full overflow-hidden rounded-[32px] bg-[#121110] border border-white/45 shadow-2xl p-3 sm:p-4 flex flex-col items-center justify-between gap-3">
+          {/* BARIS ATAS */}
+          <div className="w-full flex items-center justify-between gap-2 z-20">
             <button
               type="button"
               disabled={isBusy}
               onClick={() => setStep("select-frame")}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-wider uppercase border border-white/25 active:scale-95 transition disabled:opacity-40"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-white text-[10px] tracking-wider uppercase border border-white/25 active:scale-95 transition disabled:opacity-40 shrink-0 cursor-pointer"
             >
               <IconArrowLeft className="w-3 h-3" />
               <span>Bingkai</span>
             </button>
 
-            <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-widest uppercase font-medium border border-white/20 truncate max-w-[46%]">
+            <span className="px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-white text-[10px] tracking-wider uppercase font-medium border border-white/20 truncate max-w-[48%]">
               {selectedFrame.name} ({shots.length + 1}/{selectedFrame.shotCount})
             </span>
 
@@ -457,23 +466,117 @@ export default function PhotoboothStudio({
               onClick={() =>
                 setFacingMode((m) => (m === "user" ? "environment" : "user"))
               }
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] tracking-wider uppercase border border-white/25 active:scale-95 transition disabled:opacity-40"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-white text-[10px] tracking-wider uppercase border border-white/25 active:scale-95 transition disabled:opacity-40 shrink-0 cursor-pointer"
             >
               <IconFlipCamera className="w-3 h-3" />
               <span>Balik</span>
             </button>
           </div>
 
-          {/* KONTROL BAWAH DI DALAM KAMERA */}
-          <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2.5">
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/20">
+          {/* VIEWFINDER DINAMIS: BENTUK & RASIO OTOMATIS MENYESUAIKAN SLOT FRAME */}
+          <div className="w-full flex items-center justify-center py-1">
+            <div
+              style={{
+                aspectRatio: `${activeSlotInfo.ratio}`,
+              }}
+              className="relative w-full max-w-full max-h-[54vh] min-h-[210px] overflow-hidden rounded-2xl bg-black border-2 border-[#C6B18E]/80 shadow-inner transition-all duration-500"
+            >
+              {cameraError ? (
+                <div className="h-full min-h-[220px] flex flex-col items-center justify-center p-5 text-center text-white space-y-3">
+                  <p className="text-xs leading-relaxed break-words">{cameraError}</p>
+                  <button
+                    type="button"
+                    onClick={() => startCamera(facingMode)}
+                    className="px-5 py-2 bg-white text-black rounded-full text-xs font-medium cursor-pointer"
+                  >
+                    Aktifkan Kamera
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    style={{
+                      filter: FILTERS.find((f) => f.id === filter)?.css || "none",
+                      transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${visualScale})`,
+                    }}
+                    className="w-full h-full object-cover transition-transform duration-200"
+                  />
+
+                  {/* GUIDE OTOMATIS MENYESUAIKAN BENTUK SLOT POSE AKTIF */}
+                  <div className="absolute inset-2.5 border-2 border-dashed border-white/75 rounded-xl pointer-events-none flex flex-col justify-between p-2">
+                    <div className="flex justify-between">
+                      <span className="w-3.5 h-3.5 border-t-2 border-l-2 border-[#C6B18E]" />
+                      <span className="w-3.5 h-3.5 border-t-2 border-r-2 border-[#C6B18E]" />
+                    </div>
+                    <span className="self-center px-2.5 py-0.5 rounded-full bg-black/55 backdrop-blur-xs text-white text-[9px] tracking-wider uppercase truncate max-w-[90%]">
+                      Pose {shots.length + 1} • {activeSlotInfo.label}
+                    </span>
+                    <div className="flex justify-between">
+                      <span className="w-3.5 h-3.5 border-b-2 border-l-2 border-[#C6B18E]" />
+                      <span className="w-3.5 h-3.5 border-b-2 border-r-2 border-[#C6B18E]" />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {countdown !== null && (
+                <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
+                  <span className="text-6xl sm:text-7xl font-light text-white tracking-widest">
+                    {countdown}
+                  </span>
+                </div>
+              )}
+
+              {isFlashing && <div className="absolute inset-0 z-40 bg-white" />}
+            </div>
+          </div>
+
+          {/* KONTROL ZOOM IN / ZOOM OUT + FILTER + SHUTTER */}
+          <div className="w-full flex flex-col items-center gap-2.5 z-20">
+            {/* Bar Kontrol Zoom In / Zoom Out */}
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20">
+              <button
+                type="button"
+                disabled={isBusy || zoomLevel <= 1}
+                onClick={() => applyZoom(zoomLevel - 0.2)}
+                className="w-6 h-6 rounded-full bg-white/20 text-white text-xs font-bold flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                aria-label="Zoom Out"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => applyZoom(1)}
+                className="px-2 py-0.5 text-[10px] font-semibold text-[#C6B18E] tracking-wider cursor-pointer"
+                title="Reset Zoom 1.0x"
+              >
+                {zoomLevel.toFixed(1)}x
+              </button>
+              <button
+                type="button"
+                disabled={isBusy || zoomLevel >= 2.5}
+                onClick={() => applyZoom(zoomLevel + 0.2)}
+                className="w-6 h-6 rounded-full bg-white/20 text-white text-xs font-bold flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                aria-label="Zoom In"
+              >
+                +
+              </button>
+            </div>
+
+            {/* Pilihan Filter */}
+            <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-white/10 border border-white/20 max-w-full overflow-x-auto">
               {FILTERS.map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   disabled={isBusy}
                   onClick={() => setFilter(f.id)}
-                  className={`px-2.5 py-1 rounded-full text-[10px] transition ${
+                  className={`px-2.5 py-1 rounded-full text-[10px] transition shrink-0 cursor-pointer ${
                     filter === f.id
                       ? "bg-white text-[#1C1917] font-semibold shadow"
                       : "text-white/85 hover:text-white"
@@ -484,12 +587,13 @@ export default function PhotoboothStudio({
               ))}
             </div>
 
-            <div className="w-full flex items-center justify-between px-4">
+            {/* Timer - Shutter - Progres */}
+            <div className="w-full flex items-center justify-between px-3">
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => setTimerSec((t) => (t === 3 ? 5 : t === 5 ? 0 : 3))}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] border border-white/25 active:scale-95 transition"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-white/15 text-white text-[10px] border border-white/25 active:scale-95 transition cursor-pointer"
               >
                 <IconTimer className="w-3.5 h-3.5" />
                 <span>{timerSec === 0 ? "0d" : `${timerSec}d`}</span>
@@ -507,21 +611,11 @@ export default function PhotoboothStudio({
                 </span>
               </button>
 
-              <div className="px-3 py-2 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] border border-white/25">
+              <div className="px-3 py-2 rounded-full bg-white/15 text-white text-[10px] border border-white/25">
                 {shots.length}/{selectedFrame.shotCount}
               </div>
             </div>
           </div>
-
-          {countdown !== null && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
-              <span className="text-7xl font-light text-white tracking-widest">
-                {countdown}
-              </span>
-            </div>
-          )}
-
-          {isFlashing && <div className="absolute inset-0 z-40 bg-white" />}
         </div>
       </div>
     );
@@ -536,18 +630,18 @@ export default function PhotoboothStudio({
 
     return (
       <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-md w-full mx-auto text-center overflow-hidden">
-        <div className="space-y-0.5">
-          <p className="text-[10px] uppercase tracking-[0.25em] text-white/75">
+        <div className="space-y-0.5 min-w-0">
+          <p className="text-[10px] uppercase tracking-[0.22em] text-white/75 truncate">
             Konfirmasi Pose {currentPoseNum} dari {selectedFrame.shotCount}
           </p>
-          <h2 className="text-lg font-semibold">Sudah Sesuai Dengan Pose Ini?</h2>
+          <h2 className="text-lg font-semibold truncate">Sudah Sesuai Dengan Pose Ini?</h2>
         </div>
 
         <div className="py-1 flex items-center justify-center">
           <img
             src={pendingShot}
             alt={`Pose ${currentPoseNum}`}
-            className="max-h-[50vh] w-auto object-contain rounded-none shadow-[0_18px_45px_rgba(0,0,0,0.45)] block"
+            className="max-h-[48vh] max-w-full w-auto object-contain rounded-none shadow-[0_18px_45px_rgba(0,0,0,0.45)] block"
           />
         </div>
 
@@ -556,7 +650,7 @@ export default function PhotoboothStudio({
             type="button"
             disabled={isComposing}
             onClick={handleRetakeCurrentShot}
-            className="w-2/5 py-3.5 bg-white text-[#1C1917] text-xs font-semibold rounded-full shadow hover:opacity-90 transition cursor-pointer disabled:opacity-40"
+            className="w-2/5 py-3.5 px-2 bg-white text-[#1C1917] text-xs font-semibold rounded-full shadow hover:opacity-90 transition cursor-pointer disabled:opacity-40 truncate"
           >
             Ulangi Pose
           </button>
@@ -564,16 +658,16 @@ export default function PhotoboothStudio({
             type="button"
             disabled={isComposing}
             onClick={handleConfirmCurrentShot}
-            className="w-3/5 py-3.5 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer disabled:opacity-40"
+            className="w-3/5 py-3.5 px-3 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer disabled:opacity-40"
           >
-            <span>
+            <span className="truncate">
               {isComposing
-                ? "Menyusun Bingkai..."
+                ? "Menyusun..."
                 : isLastPose
                 ? "Lihat Hasil Bingkai"
                 : `Lanjut Pose ${currentPoseNum + 1}`}
             </span>
-            <IconArrowRight className="w-3.5 h-3.5" />
+            <IconArrowRight className="w-3.5 h-3.5 shrink-0" />
           </button>
         </div>
       </div>
@@ -581,15 +675,15 @@ export default function PhotoboothStudio({
   }
 
   /* =========================================================================
-     TAHAP 3: PREVIEW HASIL SUSUNAN LENGKAP (POP-UP TRANSPARAN OUTLINE ROUNDED)
+     TAHAP 3: PREVIEW HASIL SUSUNAN LENGKAP
      ========================================================================= */
   return (
     <div className="space-y-4 bg-black/45 backdrop-blur-xl p-5 sm:p-6 rounded-[32px] border border-white/40 shadow-2xl animate-enter text-white max-w-md w-full mx-auto text-center overflow-hidden">
-      <div className="space-y-0.5">
-        <p className="text-[10px] uppercase tracking-[0.25em] text-white/75">
+      <div className="space-y-0.5 min-w-0">
+        <p className="text-[10px] uppercase tracking-[0.22em] text-white/75 truncate">
           Langkah 3 / 3 • Preview Susunan
         </p>
-        <h2 className="text-xl font-semibold">Hasil Photobooth Anda</h2>
+        <h2 className="text-xl font-semibold truncate">Hasil Photobooth Anda</h2>
       </div>
 
       <div className="py-2 flex items-center justify-center">
@@ -597,7 +691,7 @@ export default function PhotoboothStudio({
           <img
             src={composedResultUrl}
             alt="Hasil Photobooth"
-            className="max-h-[54vh] w-auto object-contain rounded-none shadow-[0_18px_45px_rgba(0,0,0,0.45)] block"
+            className="max-h-[52vh] max-w-full w-auto object-contain rounded-none shadow-[0_18px_45px_rgba(0,0,0,0.45)] block"
           />
         )}
       </div>
@@ -611,17 +705,17 @@ export default function PhotoboothStudio({
             setComposedResultUrl("");
             setStep("camera");
           }}
-          className="w-2/5 py-3.5 bg-white text-[#1C1917] text-xs font-semibold rounded-full shadow hover:opacity-90 transition cursor-pointer"
+          className="w-2/5 py-3.5 px-2 bg-white text-[#1C1917] text-xs font-semibold rounded-full shadow hover:opacity-90 transition cursor-pointer truncate"
         >
           Ulangi Semua
         </button>
         <button
           type="button"
           onClick={() => composedResultUrl && onComplete(composedResultUrl)}
-          className="w-3/5 py-3.5 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer"
+          className="w-3/5 py-3.5 px-3 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition cursor-pointer"
         >
-          <span>Tempel ke Dinding</span>
-          <IconArrowRight className="w-3.5 h-3.5" />
+          <span className="truncate">Tempel ke Dinding</span>
+          <IconArrowRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       </div>
     </div>

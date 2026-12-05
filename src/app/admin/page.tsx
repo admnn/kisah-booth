@@ -93,6 +93,292 @@ export default function SuperAdminPage() {
   return <AdminDashboardContent />;
 }
 
+
+interface WatchedFileEntry {
+  sig: string;
+  name: string;
+  uploadedAt: number;
+}
+
+function FolderWatcherPanel({
+  events,
+  defaultEventId,
+}: {
+  events: EventData[];
+  defaultEventId: string;
+}) {
+  const [targetEventId, setTargetEventId] = React.useState<string>(defaultEventId);
+  const [folderName, setFolderName] = React.useState<string>("");
+  const [isWatching, setIsWatching] = React.useState<boolean>(false);
+  const [statusLog, setStatusLog] = React.useState<string>("Belum ada folder dipantau.");
+  const [syncedFiles, setSyncedFiles] = React.useState<WatchedFileEntry[]>([]);
+  const [uploaderLabel, setUploaderLabel] = React.useState<string>("Photographer");
+
+  const dirHandleRef = React.useRef<FileSystemDirectoryHandle | null>(null);
+  const processedSigsRef = React.useRef<Set<string>>(new Set());
+  const isScanningRef = React.useRef<boolean>(false);
+
+  React.useEffect(() => {
+    if (!targetEventId && defaultEventId) {
+      setTargetEventId(defaultEventId);
+    }
+  }, [defaultEventId, targetEventId]);
+
+  React.useEffect(() => {
+    if (!targetEventId) return;
+    try {
+      const saved: WatchedFileEntry[] = JSON.parse(
+        localStorage.getItem(`kisah_folder_synced_${targetEventId}`) || "[]"
+      );
+      setSyncedFiles(saved);
+      processedSigsRef.current = new Set(saved.map((s) => s.sig));
+    } catch {
+      setSyncedFiles([]);
+      processedSigsRef.current = new Set();
+    }
+  }, [targetEventId]);
+
+  const compressImageFile = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 900;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.78));
+        };
+        img.onerror = reject;
+        img.src = reader.result as string;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  const scanFolderOnce = React.useCallback(async () => {
+    const dirHandle = dirHandleRef.current;
+    if (!dirHandle || !targetEventId || isScanningRef.current) return;
+
+    isScanningRef.current = true;
+    try {
+      // Ambil daftar file_sig yang sudah ada di Firestore agar 100% bebas double upload
+      const qExisting = query(
+        collection(db, "memories"),
+        where("event_id", "==", targetEventId)
+      );
+      const existingSnap = await getDocs(qExisting);
+      existingSnap.docs.forEach((d) => {
+        const data = d.data() as { source_file_sig?: string };
+        if (data.source_file_sig) {
+          processedSigsRef.current.add(data.source_file_sig);
+        }
+      });
+
+      const newFiles: File[] = [];
+      // @ts-expect-error File System Access API iterator
+      for await (const [, handle] of dirHandle.entries()) {
+        if (handle.kind !== "file") continue;
+        if (!/\.(jpe?g|png|webp)$/i.test(handle.name)) continue;
+
+        const file: File = await handle.getFile();
+        if (file.size === 0) continue;
+
+        const sig = `${file.name}__${file.size}__${file.lastModified}`;
+        if (processedSigsRef.current.has(sig)) continue;
+
+        // Tandai langsung sebelum upload agar tidak diproses paralel ganda
+        processedSigsRef.current.add(sig);
+        newFiles.push(file);
+      }
+
+      if (newFiles.length > 0) {
+        newFiles.sort((a, b) => a.lastModified - b.lastModified);
+        let uploadedCount = 0;
+
+        for (const file of newFiles) {
+          const sig = `${file.name}__${file.size}__${file.lastModified}`;
+          try {
+            const optimizedUrl = await compressImageFile(file);
+            if (optimizedUrl.length > 940000) continue;
+
+            await addDoc(collection(db, "memories"), {
+              event_id: targetEventId,
+              guest_name: uploaderLabel.trim() || "Photographer",
+              guest_token: `folder_sync_${targetEventId}`,
+              wish_note: null,
+              photo_url: optimizedUrl,
+              audio_url: null,
+              memory_type: "moment",
+              source_file_sig: sig,
+              is_visible: true,
+              created_at: Date.now() + uploadedCount,
+            });
+
+            uploadedCount += 1;
+            setSyncedFiles((prev) => {
+              const updated = [
+                { sig, name: file.name, uploadedAt: Date.now() },
+                ...prev,
+              ].slice(0, 100);
+              try {
+                localStorage.setItem(
+                  `kisah_folder_synced_${targetEventId}`,
+                  JSON.stringify(updated)
+                );
+              } catch {}
+              return updated;
+            });
+          } catch {
+            processedSigsRef.current.delete(sig);
+          }
+        }
+
+        if (uploadedCount > 0) {
+          setStatusLog(
+            `Aktif memantau "${dirHandle.name}" • +${uploadedCount} foto baru masuk (${new Date().toLocaleTimeString()})`
+          );
+        }
+      } else {
+        setStatusLog(
+          `Aktif memantau "${dirHandle.name}" • Standby (${new Date().toLocaleTimeString()})`
+        );
+      }
+    } catch (err: unknown) {
+      setStatusLog(
+        "Gagal membaca folder: " + (err instanceof Error ? err.message : "Akses terputus")
+      );
+      setIsWatching(false);
+    } finally {
+      isScanningRef.current = false;
+    }
+  }, [targetEventId, uploaderLabel]);
+
+  React.useEffect(() => {
+    if (!isWatching) return;
+    scanFolderOnce();
+    const timer = setInterval(scanFolderOnce, 3000);
+    return () => clearInterval(timer);
+  }, [isWatching, scanFolderOnce]);
+
+  const handlePickFolder = async () => {
+    if (!targetEventId) {
+      alert("Pilih acara terlebih dahulu.");
+      return;
+    }
+    const picker = (
+      window as Window & {
+        showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
+      }
+    ).showDirectoryPicker;
+
+    if (!picker) {
+      alert(
+        "Browser ini belum mendukung pemilihan folder langsung. Gunakan Google Chrome atau Microsoft Edge di laptop/PC."
+      );
+      return;
+    }
+
+    try {
+      const handle = await picker();
+      dirHandleRef.current = handle;
+      setFolderName(handle.name);
+      setIsWatching(true);
+    } catch {
+      // pengguna membatalkan dialog folder
+    }
+  };
+
+  return (
+    <section className="bg-white/80 backdrop-blur-xl p-5 sm:p-6 rounded-[28px] border border-[#C6B18E]/45 shadow-lg space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.22em] text-[#8C7A63]">
+            Tethered Shooting / Auto Sync
+          </p>
+          <h2 className="text-lg font-semibold text-[#1C1917]">
+            Auto-Scan Folder Laptop ke Dinding &amp; Live
+          </h2>
+        </div>
+        {isWatching && (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[10px] uppercase tracking-wider">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            Monitoring Aktif
+          </span>
+        )}
+      </div>
+
+      <p className="text-xs text-[#786D5F] leading-relaxed">
+        Pilih folder di laptop yang menerima foto baru (misal folder hasil kamera fotografer). Setiap foto baru otomatis diunggah 1x ke Dinding Kenangan &amp; Live Venue tanpa duplikat.
+      </p>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="bg-[#FAF8F4] px-3.5 py-2.5 rounded-2xl border border-[#C6B18E]/40">
+          <label className="block text-[10px] uppercase tracking-wider text-[#8C7A63] mb-1">
+            Acara Tujuan
+          </label>
+          <select
+            value={targetEventId}
+            onChange={(e) => setTargetEventId(e.target.value)}
+            className="w-full bg-transparent text-xs font-medium text-[#1C1917] focus:outline-none"
+          >
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.couple_name} (/{ev.slug})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="bg-[#FAF8F4] px-3.5 py-2.5 rounded-2xl border border-[#C6B18E]/40">
+          <label className="block text-[10px] uppercase tracking-wider text-[#8C7A63] mb-1">
+            Label Pengirim di Dinding
+          </label>
+          <input
+            type="text"
+            value={uploaderLabel}
+            onChange={(e) => setUploaderLabel(e.target.value)}
+            placeholder="Photographer"
+            style={{ caretColor: "#1C1917" }}
+            className="w-full bg-transparent text-xs font-medium text-[#1C1917] focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          onClick={handlePickFolder}
+          className="px-5 py-2.5 bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold rounded-full shadow hover:opacity-90 transition cursor-pointer"
+        >
+          {folderName ? `Ganti Folder (${folderName})` : "Pilih Folder di Laptop"}
+        </button>
+
+        {folderName && (
+          <button
+            type="button"
+            onClick={() => setIsWatching((w) => !w)}
+            className="px-4 py-2.5 bg-white text-[#1C1917] border border-[#1C1917]/20 text-xs font-semibold rounded-full shadow-xs cursor-pointer"
+          >
+            {isWatching ? "Jeda Monitoring" : "Lanjutkan Monitoring"}
+          </button>
+        )}
+      </div>
+
+      <div className="px-4 py-2.5 rounded-2xl bg-[#FAF8F4] border border-[#C6B18E]/35 text-[11px] text-[#57534E] flex flex-wrap items-center justify-between gap-2">
+        <span className="truncate">{statusLog}</span>
+        <span className="font-semibold text-[#1C1917] shrink-0">
+          Total Tersinkron: {syncedFiles.length} foto
+        </span>
+      </div>
+    </section>
+  );
+}
+
 function AdminDashboardContent() {
   const [events, setEvents] = useState<EventData[]>([]);
   const [frames, setFrames] = useState<FrameTemplate[]>([]);
@@ -758,6 +1044,8 @@ function AdminDashboardContent() {
           </div>
         )}
       </section>
+    
+      <FolderWatcherPanel events={events} defaultEventId={selectedEventId} />
     </main>
   );
 }
