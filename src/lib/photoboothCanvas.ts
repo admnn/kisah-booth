@@ -124,7 +124,7 @@ export async function composePhotoboothResult(
       ctx.drawImage(overlayImg, 0, 0, canvas.width, canvas.height);
     }
 
-    return canvas.toDataURL("image/jpeg", 0.92);
+    return canvas.toDataURL("image/jpeg", 1.0);
   }
 
   ctx.strokeStyle = "#C6B18E";
@@ -198,5 +198,5 @@ export async function composePhotoboothResult(
     ctx.fillText(`${meta.eventDate} — ${meta.venue}`, canvas.width / 2, 1105);
   }
 
-  return canvas.toDataURL("image/jpeg", 0.92);
+  return canvas.toDataURL("image/jpeg", 1.0);
 }

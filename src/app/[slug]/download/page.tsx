@@ -135,7 +135,7 @@ function EventDownloadContent() {
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
     try {
-      const res = await fetch(item.photo_url);
+      const res = await fetch((item.original_photo_url || item.photo_url));
       const blob = await res.blob();
 
       if (isIOS) {
@@ -163,7 +163,7 @@ function EventDownloadContent() {
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
       const link = document.createElement("a");
-      link.href = item.photo_url;
+      link.href = (item.original_photo_url || item.photo_url);
       link.download = fileName;
       link.click();
     }
@@ -172,7 +172,7 @@ function EventDownloadContent() {
   const handleSharePhoto = async (item: MemoryItem, index: number, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      const res = await fetch(item.photo_url);
+      const res = await fetch((item.original_photo_url || item.photo_url));
       const blob = await res.blob();
       const file = new File([blob], `${slug}-foto-${index + 1}.jpg`, {
         type: "image/jpeg",
@@ -311,7 +311,7 @@ function EventDownloadContent() {
 
                   <div className="w-full rounded-2xl overflow-hidden bg-[#F5F2EB] flex items-center justify-center">
                     <img
-                      src={item.photo_url}
+                      src={(item.original_photo_url || item.photo_url)}
                       alt={item.guest_name}
                       loading={idx < 3 ? "eager" : "lazy"}
                       decoding="async"

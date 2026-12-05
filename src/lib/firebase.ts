@@ -54,6 +54,7 @@ export interface MemoryItem {
   guest_token?: string;
   wish_note?: string;
   photo_url: string;
+  original_photo_url?: string;
   audio_url: string | null;
   memory_type?: "frame" | "moment";
   is_visible: boolean;

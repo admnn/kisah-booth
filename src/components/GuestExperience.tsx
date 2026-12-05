@@ -10,7 +10,8 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { db, EventData, FrameTemplate, MemoryItem } from "@/lib/firebase";
+import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storage";
+import { db, EventData, FrameTemplate, MemoryItem, storage } from "@/lib/firebase";
 import PhotoboothStudio from "./PhotoboothStudio";
 import MomentCamera from "./MomentCamera";
 import {
@@ -387,7 +388,20 @@ export default function GuestExperience({ event, customFrames }: Props) {
       const baseTime = Date.now();
 
       for (let i = 0; i < pendingPhotos.length; i++) {
-        const optimizedPhoto = await compressPhotoForFirestore(pendingPhotos[i]);
+        const rawDataUrl = pendingPhotos[i];
+        let originalHdUrl: string | null = null;
+        try {
+          const hdRef = storageRef(
+            storage,
+            `events/${event.id}/originals/guest_${Date.now()}_${i}.jpg`
+          );
+          await uploadString(hdRef, rawDataUrl, "data_url");
+          originalHdUrl = await getDownloadURL(hdRef);
+        } catch (storageErr) {
+          console.warn("Fallback tanpa Firebase Storage untuk foto tamu:", storageErr);
+        }
+
+        const optimizedPhoto = await compressPhotoForFirestore(rawDataUrl);
         const attachAudio = i === 0 ? audioDataUrl || null : null;
         const totalBytes = optimizedPhoto.length + (attachAudio ? attachAudio.length : 0);
 
@@ -401,6 +415,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
           guest_token: guestToken || null,
           wish_note: wishNote.trim() || null,
           photo_url: optimizedPhoto,
+          original_photo_url: originalHdUrl || optimizedPhoto,
           audio_url: attachAudio,
           memory_type: activeMode,
           is_visible: true,
@@ -999,7 +1014,8 @@ export default function GuestExperience({ event, customFrames }: Props) {
               (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
           try {
-            const res = await fetch(currentSlide.photo_url);
+            const hdTargetUrl = currentSlide.original_photo_url || currentSlide.photo_url;
+            const res = await fetch(hdTargetUrl);
             const blob = await res.blob();
             if (isIOS) {
               const file = new File([blob], fileName, { type: "image/jpeg" });
@@ -1020,7 +1036,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
             setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
           } catch {
             const a = document.createElement("a");
-            a.href = currentSlide.photo_url;
+            a.href = currentSlide.original_photo_url || currentSlide.photo_url;
             a.download = fileName;
             a.click();
           }

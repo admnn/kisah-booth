@@ -11,7 +11,8 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { db, EventData, FrameTemplate, SlotBox } from "@/lib/firebase";
+import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
+import { db, EventData, FrameTemplate, SlotBox, storage } from "@/lib/firebase";
 
 export default function SuperAdminPage() {
   const [isUnlocked, setIsUnlocked] = React.useState(false);
@@ -268,6 +269,26 @@ function FolderWatcherPanel({
           );
 
           try {
+            // Upload 100% file asli kamera ke Firebase Storage TANPA kompresi atau resize
+            let originalHdUrl: string | null = null;
+            try {
+              const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_");
+              const hdRef = storageRef(
+                storage,
+                `events/${targetEventId}/originals/${Date.now()}_${safeFileName}`
+              );
+              await uploadBytes(hdRef, file, {
+                contentType: file.type || "image/jpeg",
+                customMetadata: {
+                  originalName: file.name,
+                  uncompressed: "true",
+                },
+              });
+              originalHdUrl = await getDownloadURL(hdRef);
+            } catch (storageErr) {
+              console.warn("Fallback tanpa Firebase Storage untuk original HD:", storageErr);
+            }
+
             const optimizedUrl = await compressImageFileAdaptive(file);
 
             await addDoc(collection(db, "memories"), {
@@ -276,6 +297,7 @@ function FolderWatcherPanel({
               guest_token: `folder_sync_${targetEventId}`,
               wish_note: null,
               photo_url: optimizedUrl,
+              original_photo_url: originalHdUrl || optimizedUrl,
               audio_url: null,
               memory_type: "frame",
               source_file_sig: sig,
