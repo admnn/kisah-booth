@@ -41,6 +41,7 @@ function LiveWallContent() {
   const [justSettledKey, setJustSettledKey] = useState<string | null>(null);
   const [wishIndex, setWishIndex] = useState(0);
   const [joinUrl, setJoinUrl] = useState("");
+  const [downloadUrl, setDownloadUrl] = useState("");
   const [autoDarkBg, setAutoDarkBg] = useState<boolean>(false);
 
   const knownIdsRef = useRef<Set<string>>(new Set());
@@ -49,6 +50,7 @@ function LiveWallContent() {
   useEffect(() => {
     if (!slug) return;
     setJoinUrl(`${window.location.origin}/${slug}`);
+    setDownloadUrl(`${window.location.origin}/${slug}/download`);
 
     const qEvent = query(collection(db, "events"), where("slug", "==", slug));
     getDocs(qEvent).then((snap) => {
@@ -251,6 +253,10 @@ function LiveWallContent() {
     ? `https://api.qrserver.com/v1/create-qr-code/?size=540x540&margin=8&data=${encodeURIComponent(joinUrl)}`
     : "";
 
+  const downloadQrImageUrl = downloadUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=540x540&margin=8&data=${encodeURIComponent(downloadUrl)}`
+    : "";
+
   const hasBgPhoto = Boolean(event?.bg_photo_url);
   const isDarkBg = hasBgPhoto && autoDarkBg;
 
@@ -384,31 +390,58 @@ function LiveWallContent() {
 
       {/* DUA KARTU TERPISAH KIRI & KANAN (GRADIENT TRANSPARAN + OUTLINE ROUNDED, AMAN DI HP & DESKTOP) */}
       <div className="fixed bottom-8 sm:bottom-12 inset-x-4 sm:inset-x-10 z-30 flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2.5 sm:gap-4 pointer-events-none max-w-6xl mx-auto">
-        {/* KIRI: Kartu QR Join */}
-        {qrImageUrl && (
-          <div
-            className={`flex items-center gap-2.5 sm:gap-3 p-3 pr-5 rounded-[28px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] overflow-hidden min-w-0 sm:shrink-0 ${
-              isDarkBg
-                ? "bg-gradient-to-br from-white/25 via-white/10 to-transparent border-white/45 text-white"
-                : "bg-gradient-to-br from-white/70 via-white/35 to-white/15 border-[#1C1917]/25 text-[#1C1917]"
-            }`}
-          >
-            <img
-              src={qrImageUrl}
-              alt="Scan QR"
-              className="w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 rounded-2xl block bg-white p-2 shadow-md shrink-0"
-            />
-            <div className="text-left leading-tight min-w-0">
-              <span className="inline-block px-2 py-0.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[8px] uppercase tracking-[0.18em] mb-0.5">
-                Scan QR
-              </span>
-              <p className="text-sm sm:text-base font-semibold truncate">Ikut Berfoto</p>
-              <p className="text-[9px] sm:text-[10px] opacity-85 truncate">
-                {joinUrl.replace(/^https?:\/\//, "")}
-              </p>
+        {/* KIRI: Dua Kartu QR (QR Ikut Berfoto & QR Download Foto) */}
+        <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2.5 sm:gap-3 min-w-0">
+          {qrImageUrl && (
+            <div
+              className={`flex-1 sm:flex-initial flex items-center gap-2.5 p-2.5 pr-4 rounded-[26px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] overflow-hidden min-w-0 ${
+                isDarkBg
+                  ? "bg-gradient-to-br from-white/25 via-white/10 to-transparent border-white/45 text-white"
+                  : "bg-gradient-to-br from-white/75 via-white/40 to-white/20 border-[#1C1917]/25 text-[#1C1917]"
+              }`}
+            >
+              <img
+                src={qrImageUrl}
+                alt="Scan QR Ikut Berfoto"
+                className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-2xl block bg-white p-1.5 shadow-md shrink-0"
+              />
+              <div className="text-left leading-tight min-w-0">
+                <span className="inline-block px-2 py-0.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[8px] uppercase tracking-[0.18em] mb-0.5">
+                  Scan QR 1
+                </span>
+                <p className="text-xs sm:text-sm font-semibold truncate">Ikut Berfoto</p>
+                <p className="text-[9px] opacity-85 truncate">
+                  /{slug}
+                </p>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+          {downloadQrImageUrl && (
+            <div
+              className={`flex-1 sm:flex-initial flex items-center gap-2.5 p-2.5 pr-4 rounded-[26px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] overflow-hidden min-w-0 ${
+                isDarkBg
+                  ? "bg-gradient-to-br from-white/25 via-white/10 to-transparent border-white/45 text-white"
+                  : "bg-gradient-to-br from-white/75 via-white/40 to-white/20 border-[#1C1917]/25 text-[#1C1917]"
+              }`}
+            >
+              <img
+                src={downloadQrImageUrl}
+                alt="Scan QR Download Foto"
+                className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-2xl block bg-white p-1.5 shadow-md shrink-0"
+              />
+              <div className="text-left leading-tight min-w-0">
+                <span className="inline-block px-2 py-0.5 rounded-full bg-[#C6B18E] text-[#1C1917] font-semibold text-[8px] uppercase tracking-[0.18em] mb-0.5">
+                  Scan QR 2
+                </span>
+                <p className="text-xs sm:text-sm font-semibold truncate">Download Foto</p>
+                <p className="text-[9px] opacity-85 truncate">
+                  /{slug}/download
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* KANAN: Kartu Pesan & Kesan Tamu */}
         <div
