@@ -965,37 +965,49 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     Pesan Suara (Opsional • Maks 15d)
                   </p>
 
-                  {!isRecording && !audioDataUrl && (
-                    <button
-                      type="button"
-                      onClick={startRecording}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white text-[#1C1917] font-medium rounded-full text-xs shadow hover:opacity-90 transition cursor-pointer max-w-full"
-                    >
-                      <IconMic className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Rekam Ucapan Suara</span>
-                    </button>
-                  )}
+                  {!audioDataUrl && (
+                    <div className="space-y-2.5 select-none">
+                      {isRecording && (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-center gap-1 h-5">
+                            {[0, 0.2, 0.4, 0.1, 0.3, 0.5].map((d, idx) => (
+                              <span
+                                key={idx}
+                                style={{ animationDelay: `${d}s` }}
+                                className="w-1 h-4 bg-[#FCA5A5] rounded-full eq-bar"
+                              />
+                            ))}
+                          </div>
+                          <p className="text-xs font-semibold text-[#FCA5A5]">
+                            Merekam • 00:{recordSeconds.toString().padStart(2, "0")} / 00:15
+                          </p>
+                        </div>
+                      )}
 
-                  {isRecording && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-center gap-1 h-5">
-                        {[0, 0.2, 0.4, 0.1, 0.3, 0.5].map((d, idx) => (
-                          <span
-                            key={idx}
-                            style={{ animationDelay: `${d}s` }}
-                            className="w-1 h-4 bg-[#C6B18E] rounded-full eq-bar"
-                          />
-                        ))}
-                      </div>
-                      <p className="text-xs text-[#C6B18E]">
-                        00:{recordSeconds.toString().padStart(2, "0")} / 00:15
-                      </p>
                       <button
                         type="button"
-                        onClick={stopRecording}
-                        className="px-5 py-1.5 bg-[#7F2933] text-white rounded-full text-xs font-medium"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          if (!isRecording) startRecording();
+                        }}
+                        onPointerUp={() => {
+                          if (isRecording) stopRecording();
+                        }}
+                        onPointerCancel={() => {
+                          if (isRecording) stopRecording();
+                        }}
+                        onContextMenu={(e) => e.preventDefault()}
+                        style={{ touchAction: "none" }}
+                        className={`inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-xs font-semibold shadow-lg transition-all duration-150 cursor-pointer max-w-full ${
+                          isRecording
+                            ? "bg-[#9E2A3B] text-white scale-105 ring-4 ring-[#FCA5A5]/40"
+                            : "bg-white text-[#1C1917] hover:bg-white/90 active:scale-95"
+                        }`}
                       >
-                        Selesai Merekam
+                        <IconMic className={`w-4 h-4 shrink-0 ${isRecording ? "animate-pulse" : ""}`} />
+                        <span className="truncate">
+                          {isRecording ? "Lepas untuk Selesai" : "Tahan untuk Rekam Suara"}
+                        </span>
                       </button>
                     </div>
                   )}
@@ -1314,15 +1326,15 @@ export default function GuestExperience({ event, customFrames }: Props) {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-md bg-[#FAF8F4] text-[#1C1917] rounded-[32px] border border-[#C6B18E]/60 shadow-[0_30px_80px_rgba(0,0,0,0.55)] overflow-hidden my-auto"
+              className="relative w-full max-w-md bg-black/65 backdrop-blur-2xl text-white rounded-[32px] border border-white/25 shadow-[0_30px_80px_rgba(0,0,0,0.75)] overflow-hidden my-auto"
             >
               {/* Header Modal */}
-              <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-[#C6B18E]/30">
+              <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-white/15">
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-[0.24em] text-[#8C7A63] font-semibold">
+                  <p className="text-[10px] uppercase tracking-[0.24em] text-[#E6D5B8] font-semibold">
                     {selectedAlbum.memory_type === "frame" ? "Studio Photobooth" : "Moment Tamu"}
                   </p>
-                  <h3 className="text-base sm:text-lg font-bold tracking-tight truncate">
+                  <h3 className="text-base sm:text-lg font-bold tracking-tight text-white truncate">
                     {selectedAlbum.guest_name}
                   </h3>
                 </div>
@@ -1336,14 +1348,14 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     setSelectedAlbumKey(null);
                   }}
                   aria-label="Tutup"
-                  className="px-3.5 py-1.5 rounded-full bg-[#1C1917]/10 hover:bg-[#1C1917]/20 text-[#1C1917] text-xs font-semibold transition cursor-pointer shrink-0"
+                  className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold transition cursor-pointer shrink-0"
                 >
                   Tutup
                 </button>
               </div>
 
               {/* Preview Foto Utama + Navigasi Slide */}
-              <div className="relative bg-[#EFE9DF] flex items-center justify-center max-h-[54vh] overflow-hidden">
+              <div className="relative bg-black/25 flex items-center justify-center max-h-[54vh] overflow-hidden">
                 {currentSlide && (
                   <img
                     src={currentSlide.photo_url}
@@ -1380,18 +1392,18 @@ export default function GuestExperience({ event, customFrames }: Props) {
               </div>
 
               {/* Pesan & Kesan + Pemutar Suara */}
-              <div className="p-5 space-y-4">
+              <div className="p-5 space-y-3.5">
                 {selectedAlbum.wish_note ? (
-                  <div className="p-4 rounded-2xl bg-white border border-[#C6B18E]/40 shadow-2xs space-y-1">
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#8C7A63] font-semibold">
+                  <div className="p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 space-y-1">
+                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6D5B8] font-semibold">
                       Pesan &amp; Kesan
                     </p>
-                    <p className="text-sm text-[#1C1917] leading-relaxed italic break-words">
+                    <p className="text-sm text-white leading-relaxed italic break-words">
                       “{selectedAlbum.wish_note}”
                     </p>
                   </div>
                 ) : (
-                  <p className="text-xs text-white/75 italic text-center">
+                  <p className="text-xs text-white/70 italic text-center">
                     Tidak ada pesan tertulis pada kenangan ini.
                   </p>
                 )}
@@ -1402,21 +1414,21 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     onClick={(e) => toggleAudioPreview(selectedAlbum, e)}
                     className={`w-full flex items-center justify-between px-4 py-3.5 rounded-2xl border transition cursor-pointer active:scale-[0.98] ${
                       isAudioPlaying
-                        ? "bg-white/20 backdrop-blur-md border border-white/30 text-white hover:bg-white/30 border-[#1C1917] shadow-lg"
-                        : "bg-[#EFE9DF] text-[#1C1917] border-[#C6B18E]/60 hover:bg-[#E7DFD2]"
+                        ? "bg-[#9E2A3B]/85 border-[#FCA5A5]/50 text-white shadow-lg"
+                        : "bg-white/12 backdrop-blur-md text-white border-white/25 hover:bg-white/20"
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <span
                         className={`w-2.5 h-2.5 rounded-full ${
-                          isAudioPlaying ? "bg-[#C6B18E] animate-ping" : "bg-[#1C1917]"
+                          isAudioPlaying ? "bg-white animate-ping" : "bg-[#E6D5B8]"
                         }`}
                       />
                       <span className="text-xs sm:text-sm font-semibold">
                         {isAudioPlaying ? "Memutar Pesan Suara..." : "Dengarkan Pesan Suara"}
                       </span>
                     </div>
-                    <span className="text-[11px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-black/10">
+                    <span className="text-[11px] uppercase tracking-wider font-bold px-3 py-1 rounded-full bg-white/15 border border-white/20">
                       {isAudioPlaying ? "Jeda" : "Putar"}
                     </span>
                   </button>
@@ -1427,7 +1439,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     type="button"
                     disabled={wallDownloadPct !== null}
                     onClick={handleDownloadSelected}
-                    className="relative w-full py-3.5 px-5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-white hover:bg-white/30 text-xs font-semibold uppercase tracking-[0.18em] shadow-lg hover:opacity-90 active:scale-[0.98] transition cursor-pointer overflow-hidden disabled:cursor-wait"
+                    className="relative w-full py-3.5 px-5 rounded-full bg-white text-[#1C1917] text-xs font-bold uppercase tracking-[0.16em] shadow-lg hover:bg-white/90 active:scale-[0.98] transition cursor-pointer overflow-hidden disabled:cursor-wait"
                   >
                     {wallDownloadPct !== null && (
                       <span
