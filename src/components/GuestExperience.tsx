@@ -391,14 +391,23 @@ export default function GuestExperience({ event, customFrames }: Props) {
         const rawDataUrl = pendingPhotos[i];
         let originalHdUrl: string | null = null;
         try {
-          const hdRef = storageRef(
-            storage,
-            `events/${event.id}/originals/guest_${Date.now()}_${i}.jpg`
+          const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
+          const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
+          const formData = new FormData();
+          formData.append("file", rawDataUrl);
+          formData.append("upload_preset", uploadPreset);
+          formData.append("folder", `kisah-booth/${event.id}/originals`);
+
+          const cloudRes = await fetch(
+            `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+            { method: "POST", body: formData }
           );
-          await uploadString(hdRef, rawDataUrl, "data_url");
-          originalHdUrl = await getDownloadURL(hdRef);
+          const cloudData = await cloudRes.json();
+          if (cloudRes.ok && cloudData.secure_url) {
+            originalHdUrl = cloudData.secure_url;
+          }
         } catch (storageErr) {
-          console.warn("Fallback tanpa Firebase Storage untuk foto tamu:", storageErr);
+          console.warn("Fallback tanpa Cloudinary untuk foto tamu:", storageErr);
         }
 
         const optimizedPhoto = await compressPhotoForFirestore(rawDataUrl);

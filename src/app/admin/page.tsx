@@ -269,26 +269,29 @@ function FolderWatcherPanel({
           );
 
           try {
-            // Upload 100% file asli kamera ke Firebase Storage TANPA kompresi atau resize
+            // Upload 100% file asli kamera ke Cloudinary TANPA kompresi atau resize
             let originalHdUrl: string | null = null;
             try {
-              const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_");
-              const hdRef = storageRef(
-                storage,
-                `events/${targetEventId}/originals/${Date.now()}_${safeFileName}`
+              const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
+              const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
+              const formData = new FormData();
+              formData.append("file", file);
+              formData.append("upload_preset", uploadPreset);
+              formData.append("folder", `kisah-booth/${targetEventId}/originals`);
+
+              const cloudRes = await fetch(
+                `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+                { method: "POST", body: formData }
               );
-              await uploadBytes(hdRef, file, {
-                contentType: file.type || "image/jpeg",
-                customMetadata: {
-                  originalName: file.name,
-                  uncompressed: "true",
-                },
-              });
-              originalHdUrl = await getDownloadURL(hdRef);
+              const cloudData = await cloudRes.json();
+              if (!cloudRes.ok || !cloudData.secure_url) {
+                throw new Error(cloudData?.error?.message || `HTTP ${cloudRes.status}`);
+              }
+              originalHdUrl = cloudData.secure_url;
             } catch (storageErr: unknown) {
               const errDetail = storageErr instanceof Error ? storageErr.message : String(storageErr);
               setFailedLog(
-                `Peringatan HD Storage (${file.name}): ${errDetail}. Pastikan Firebase Storage aktif & Rules mengizinkan write.`
+                `Peringatan HD Upload (${file.name}): ${errDetail}. Pastikan preset Unsigned "kisah_hd" sudah dibuat di Cloudinary.`
               );
             }
 
