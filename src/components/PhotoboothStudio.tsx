@@ -86,6 +86,7 @@ export default function PhotoboothStudio({
   const [composedResultUrl, setComposedResultUrl] = useState<string>("");
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const guideBoxRef = useRef<HTMLDivElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const hwZoomSupportedRef = useRef<boolean>(false);
 
@@ -184,12 +185,20 @@ export default function PhotoboothStudio({
       }
       streamRef.current = stream;
 
+      // Pastikan hardware zoom dimulai dari paling lebar (tidak nge-zoom)
       const track = stream.getVideoTracks()[0];
       if (track && typeof track.getCapabilities === "function") {
         const caps = track.getCapabilities() as MediaTrackCapabilities & {
           zoom?: { min: number; max: number };
         };
         hwZoomSupportedRef.current = Boolean(caps.zoom);
+        if (caps.zoom) {
+          try {
+            await track.applyConstraints({
+              advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet],
+            });
+          } catch {}
+        }
       }
 
       if (videoRef.current) {
@@ -241,30 +250,75 @@ export default function PhotoboothStudio({
     return { ratio: 3 / 4, label: "Portrait" };
   }, [selectedFrame, activeSlotIndex]);
 
+  // Pemotongan presisi berdasarkan koordinat kotak guide yang terlihat di layar
+  // sehingga hasil jepretan & hasil di bingkai 100% identik dengan preview di dalam guide
   const captureSingleFrame = (): string | null => {
     const video = videoRef.current;
     if (!video) return null;
 
     const vw = video.videoWidth || 1280;
     const vh = video.videoHeight || 720;
-    const videoRatio = vw / vh;
-    const targetRatio = activeSlotInfo.ratio;
+    const videoRect = video.getBoundingClientRect();
+    const guideRect = guideBoxRef.current?.getBoundingClientRect();
 
-    let baseW = vw;
-    let baseH = vh;
+    let sx = 0;
+    let sy = 0;
+    let sWidth = vw;
+    let sHeight = vh;
 
-    if (videoRatio > targetRatio) {
-      baseW = vh * targetRatio;
+    if (videoRect.width > 0 && videoRect.height > 0 && guideRect && guideRect.width > 0 && guideRect.height > 0) {
+      // Hitung bagian sensor video yang tampil di elemen <video> (karena object-cover + scale)
+      const elemW = videoRect.width;
+      const elemH = videoRect.height;
+      const videoAspect = vw / vh;
+      const elemAspect = elemW / elemH;
+
+      let renderedW = elemW;
+      let renderedH = elemH;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      if (videoAspect > elemAspect) {
+        renderedH = elemH;
+        renderedW = elemH * videoAspect;
+        offsetX = (elemW - renderedW) / 2;
+      } else {
+        renderedW = elemW;
+        renderedH = elemW / videoAspect;
+        offsetY = (elemH - renderedH) / 2;
+      }
+
+      // Posisi relatif kotak guide di dalam video yang tampil (0..1)
+      let relLeft = (guideRect.left - videoRect.left - offsetX) / renderedW;
+      const relTop = (guideRect.top - videoRect.top - offsetY) / renderedH;
+      const relW = guideRect.width / renderedW;
+      const relH = guideRect.height / renderedH;
+
+      // Jika kamera depan dicerminkan (scaleX(-1)), balik koordinat horizontal sensor
+      if (facingMode === "user") {
+        relLeft = 1 - (relLeft + relW);
+      }
+
+      sx = Math.max(0, Math.min(vw - 1, relLeft * vw));
+      sy = Math.max(0, Math.min(vh - 1, relTop * vh));
+      sWidth = Math.max(1, Math.min(vw - sx, relW * vw));
+      sHeight = Math.max(1, Math.min(vh - sy, relH * vh));
     } else {
-      baseH = vw / targetRatio;
+      const targetRatio = activeSlotInfo.ratio;
+      const videoRatio = vw / vh;
+      if (videoRatio > targetRatio) {
+        sWidth = vh * targetRatio;
+      } else {
+        sHeight = vw / targetRatio;
+      }
+      const effectiveZoom = hwZoomSupportedRef.current ? 1 : zoomLevel;
+      sWidth /= effectiveZoom;
+      sHeight /= effectiveZoom;
+      sx = (vw - sWidth) / 2;
+      sy = (vh - sHeight) / 2;
     }
 
-    const effectiveDigitalZoom = hwZoomSupportedRef.current ? 1 : zoomLevel;
-    const sWidth = baseW / effectiveDigitalZoom;
-    const sHeight = baseH / effectiveDigitalZoom;
-    const sx = (vw - sWidth) / 2;
-    const sy = (vh - sHeight) / 2;
-
+    const targetRatio = activeSlotInfo.ratio;
     const outW = targetRatio >= 1 ? 1200 : Math.round(1200 * targetRatio);
     const outH = targetRatio >= 1 ? Math.round(1200 / targetRatio) : 1200;
 
@@ -443,13 +497,13 @@ export default function PhotoboothStudio({
   }
 
   /* =========================================================================
-     TAHAP 2A: FULL-BLEED LIVE CAMERA DENGAN OVERLAY GUIDE FRAMING YANG CLEAN
+     TAHAP 2A: FULL-BLEED LIVE CAMERA DENGAN GUIDE BESAR HAMPIR MEMENUHI ROUNDED
      ========================================================================= */
   if (step === "camera") {
     return (
       <div className="animate-enter max-w-md w-full mx-auto">
-        <div className="relative w-full h-[76vh] min-h-[480px] max-h-[700px] overflow-hidden rounded-[32px] bg-[#121110] border border-white/45 shadow-2xl">
-          {/* KAMERA LIVE FULL DI SELURUH AREA ROUNDED (TERMASUK BELAKANG TOMBOL) */}
+        <div className="relative w-full h-[78vh] min-h-[500px] max-h-[720px] overflow-hidden rounded-[32px] bg-[#121110] border border-white/45 shadow-2xl">
+          {/* KAMERA LIVE FULL DI SELURUH AREA ROUNDED */}
           {cameraError ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-white space-y-3 z-10">
               <p className="text-xs leading-relaxed break-words">{cameraError}</p>
@@ -475,30 +529,35 @@ export default function PhotoboothStudio({
             />
           )}
 
-          {/* GUIDE FRAMING TRANSPARAN DI TENGAH (OTOMATIS MENYESUAIKAN RASIO SLOT POSE) */}
+          {/* GUIDE BESAR HAMPIR MEMENUHI ROUNDED (SESUAI RASIO SLOT POSE) */}
           {!cameraError && (
-            <div className="absolute inset-x-6 top-16 bottom-36 z-10 flex items-center justify-center pointer-events-none">
+            <div className="absolute inset-x-3 top-14 bottom-32 z-10 flex items-center justify-center pointer-events-none">
               <div
-                style={{ aspectRatio: `${activeSlotInfo.ratio}` }}
-                className="relative max-w-full max-h-full w-auto h-auto min-w-[170px] min-h-[150px] border-2 border-dashed border-white/80 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.22)] flex flex-col justify-between p-2.5 transition-all duration-500"
+                ref={guideBoxRef}
+                style={{
+                  aspectRatio: `${activeSlotInfo.ratio}`,
+                  width: activeSlotInfo.ratio >= 1 ? "100%" : "auto",
+                  height: activeSlotInfo.ratio < 1 ? "100%" : "auto",
+                }}
+                className="relative max-w-full max-h-full border-2 border-dashed border-white/85 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.2)] flex flex-col justify-between p-2.5 transition-all duration-300"
               >
                 <div className="flex justify-between">
-                  <span className="w-3.5 h-3.5 border-t-2 border-l-2 border-[#C6B18E]" />
-                  <span className="w-3.5 h-3.5 border-t-2 border-r-2 border-[#C6B18E]" />
+                  <span className="w-4 h-4 border-t-2 border-l-2 border-[#C6B18E]" />
+                  <span className="w-4 h-4 border-t-2 border-r-2 border-[#C6B18E]" />
                 </div>
-                <span className="self-center px-2.5 py-0.5 rounded-full bg-black/40 backdrop-blur-xs text-white/90 text-[9px] tracking-widest uppercase">
+                <span className="self-center px-2.5 py-0.5 rounded-full bg-black/35 backdrop-blur-xs text-white/95 text-[9px] tracking-widest uppercase">
                   {activeSlotInfo.label}
                 </span>
                 <div className="flex justify-between">
-                  <span className="w-3.5 h-3.5 border-b-2 border-l-2 border-[#C6B18E]" />
-                  <span className="w-3.5 h-3.5 border-b-2 border-r-2 border-[#C6B18E]" />
+                  <span className="w-4 h-4 border-b-2 border-l-2 border-[#C6B18E]" />
+                  <span className="w-4 h-4 border-b-2 border-r-2 border-[#C6B18E]" />
                 </div>
               </div>
             </div>
           )}
 
           {/* BARIS ATAS MENGAMBANG CLEAN DI ATAS KAMERA LIVE */}
-          <div className="absolute top-3.5 left-3.5 right-3.5 z-20 flex items-center justify-between gap-2">
+          <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
             <button
               type="button"
               disabled={isBusy}
@@ -527,7 +586,7 @@ export default function PhotoboothStudio({
           </div>
 
           {/* KONTROL BAWAH MENGAMBANG RINGKAS & LEGA DI ATAS KAMERA LIVE */}
-          <div className="absolute bottom-4 left-3.5 right-3.5 z-20 flex flex-col items-center gap-2.5">
+          <div className="absolute bottom-3.5 left-3 right-3 z-20 flex flex-col items-center gap-2">
             {/* Bar Filter Tipis */}
             <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-black/35 backdrop-blur-md border border-white/25 max-w-full overflow-x-auto">
               {FILTERS.map((f) => (
