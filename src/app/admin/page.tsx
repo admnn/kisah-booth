@@ -265,43 +265,40 @@ function FolderWatcherPanel({
         let uploadedCount = 0;
         let lastErrMsg = "";
 
-        for (let i = 0; i < readyFiles.length; i++) {
-          const { file, relPath, sig } = readyFiles[i];
-          setStatusLog(
-            `Mengunggah ${i + 1}/${readyFiles.length}: ${relPath}...`
-          );
+        const uploadHdWithRetry = async (freshFile: File): Promise<string> => {
+          const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
+          const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
 
-          try {
-            // Upload 100% file asli kamera ke Cloudinary TANPA kompresi atau resize
-            let originalHdUrl: string | null = null;
+          let fileToUpload: File | Blob = freshFile;
+          if (freshFile.size > 9.8 * 1024 * 1024) {
+            fileToUpload = await new Promise<Blob>((res, rej) => {
+              const u = URL.createObjectURL(freshFile);
+              const im = new Image();
+              im.onload = () => {
+                const c = document.createElement("canvas");
+                c.width = im.naturalWidth;
+                c.height = im.naturalHeight;
+                c.getContext("2d")?.drawImage(im, 0, 0);
+                URL.revokeObjectURL(u);
+                c.toBlob(
+                  (b) => (b ? res(b) : rej(new Error("Gagal konversi blob HD"))),
+                  "image/jpeg",
+                  0.96
+                );
+              };
+              im.onerror = () => {
+                URL.revokeObjectURL(u);
+                rej(new Error("File besar belum siap dibaca"));
+              };
+              im.src = u;
+            });
+          }
+
+          let lastUploadErr: unknown = null;
+          for (let attempt = 1; attempt <= 4; attempt++) {
             try {
-              const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
-              const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
-              // Cloudinary Free Tier membatasi 10MB per file; jika <= 10MB kirim 100% file mentah asli kamera
-              let fileToUpload: File | Blob = file;
-              if (file.size > 9.8 * 1024 * 1024) {
-                fileToUpload = await new Promise<Blob>((res, rej) => {
-                  const u = URL.createObjectURL(file);
-                  const im = new Image();
-                  im.onload = () => {
-                    const c = document.createElement("canvas");
-                    c.width = im.naturalWidth;
-                    c.height = im.naturalHeight;
-                    c.getContext("2d")?.drawImage(im, 0, 0);
-                    URL.revokeObjectURL(u);
-                    c.toBlob(
-                      (b) => (b ? res(b) : rej(new Error("Gagal konversi blob HD"))),
-                      "image/jpeg",
-                      0.96
-                    );
-                  };
-                  im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("Gagal baca resolusi penuh")); };
-                  im.src = u;
-                });
-              }
-
               const formData = new FormData();
-              formData.append("file", fileToUpload, file.name);
+              formData.append("file", fileToUpload, freshFile.name);
               formData.append("upload_preset", uploadPreset);
               formData.append("folder", `kisah-booth/${targetEventId}/originals`);
 
@@ -313,15 +310,36 @@ function FolderWatcherPanel({
               if (!cloudRes.ok || !cloudData.secure_url) {
                 throw new Error(cloudData?.error?.message || `HTTP ${cloudRes.status}`);
               }
-              originalHdUrl = cloudData.secure_url;
-            } catch (storageErr: unknown) {
-              const errDetail = storageErr instanceof Error ? storageErr.message : String(storageErr);
-              setFailedLog(
-                `Peringatan HD Upload (${file.name}): ${errDetail}. Pastikan preset Unsigned "kisah_hd" sudah dibuat di Cloudinary.`
-              );
+              return cloudData.secure_url as string;
+            } catch (err) {
+              lastUploadErr = err;
+              if (attempt < 4) {
+                await new Promise((r) => setTimeout(r, attempt * 1000));
+              }
             }
+          }
+          throw lastUploadErr instanceof Error
+            ? lastUploadErr
+            : new Error("Gagal upload HD setelah 4 percobaan");
+        };
 
-            const optimizedUrl = await compressImageFileAdaptive(file);
+        for (let i = 0; i < readyFiles.length; i++) {
+          const { file, relPath, sig } = readyFiles[i];
+          setStatusLog(
+            `Mengunggah HD ${i + 1}/${readyFiles.length}: ${relPath}...`
+          );
+
+          try {
+            // Baca ulang bytes file segar agar terhindar dari ERR_UPLOAD_FILE_CHANGED saat kamera masih menulis
+            const freshBuffer = await file.arrayBuffer();
+            const freshFile = new File([freshBuffer], file.name, {
+              type: file.type || "image/jpeg",
+              lastModified: file.lastModified,
+            });
+
+            // Wajib sukses upload 100% HD ke Cloudinary (auto-retry 4x) sebelum dicatat selesai
+            const originalHdUrl = await uploadHdWithRetry(freshFile);
+            const optimizedUrl = await compressImageFileAdaptive(freshFile);
 
             await addDoc(collection(db, "memories"), {
               event_id: targetEventId,
@@ -329,13 +347,18 @@ function FolderWatcherPanel({
               guest_token: `folder_sync_${targetEventId}`,
               wish_note: null,
               photo_url: optimizedUrl,
-              original_photo_url: originalHdUrl || optimizedUrl,
+              original_photo_url: originalHdUrl,
               audio_url: null,
               memory_type: "frame",
               source_file_sig: sig,
               is_visible: true,
               created_at: Date.now() + uploadedCount,
             });
+
+            // Jeda singkat 350ms antar file agar koneksi stabil saat puluhan foto masuk beruntun
+            if (i < readyFiles.length - 1) {
+              await new Promise((r) => setTimeout(r, 350));
+            }
 
             processedSigsRef.current.add(sig);
             uploadedCount += 1;
