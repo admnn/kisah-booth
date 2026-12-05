@@ -90,7 +90,10 @@ function EventSlugContent() {
     };
   }, [slug]);
 
-  const handleEnterFullScreenWall = async () => {
+  const handleEnterFullScreenWall = () => {
+    // Langsung buka Dinding Kenangan tanpa menunggu Fullscreen API agar tidak pernah macet
+    setEnteredWall(true);
+
     try {
       const docEl = document.documentElement as HTMLElement & {
         webkitRequestFullscreen?: () => Promise<void>;
@@ -98,17 +101,17 @@ function EventSlugContent() {
       };
       if (!document.fullscreenElement) {
         if (docEl.requestFullscreen) {
-          await docEl.requestFullscreen();
+          docEl.requestFullscreen().catch(() => {});
         } else if (docEl.webkitRequestFullscreen) {
-          await docEl.webkitRequestFullscreen();
+          Promise.resolve(docEl.webkitRequestFullscreen()).catch(() => {});
         } else if (docEl.msRequestFullscreen) {
-          await docEl.msRequestFullscreen();
+          Promise.resolve(docEl.msRequestFullscreen()).catch(() => {});
         }
       }
     } catch {
-      // Abaikan jika browser membatasi Fullscreen API
+      // Abaikan jika browser/in-app browser tidak mendukung Fullscreen API
     }
-    setEnteredWall(true);
+
     setTimeout(() => {
       window.scrollTo({ top: 1, behavior: "smooth" });
     }, 60);
