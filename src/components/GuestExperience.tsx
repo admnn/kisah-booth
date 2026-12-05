@@ -477,7 +477,52 @@ export default function GuestExperience({ event, customFrames }: Props) {
     setActiveSlideIdx(0);
   };
 
+  const [wallDownloadPct, setWallDownloadPct] = useState<number | null>(null);
+
+  const fetchHdBlobStream = async (url: string): Promise<Blob> => {
+    setWallDownloadPct(5);
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const totalHeader = res.headers.get("Content-Length");
+    const totalBytes = totalHeader ? parseInt(totalHeader, 10) : 0;
+
+    if (!res.body) {
+      setWallDownloadPct(85);
+      const b = await res.blob();
+      setWallDownloadPct(100);
+      return b;
+    }
+
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    let simPct = 10;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        received += value.length;
+        if (totalBytes > 0) {
+          const pct = Math.min(99, Math.max(8, Math.round((received / totalBytes) * 100)));
+          setWallDownloadPct(pct);
+        } else {
+          simPct = Math.min(94, simPct + 7);
+          setWallDownloadPct(simPct);
+        }
+      }
+    }
+
+    setWallDownloadPct(100);
+    return new Blob(chunks as BlobPart[], {
+      type: res.headers.get("Content-Type") || "image/jpeg",
+    });
+  };
+
   const downloadToDevice = async (url: string, name = guestName) => {
+    if (wallDownloadPct !== null && wallDownloadPct < 100) return;
     const fileName = `${event.slug}-${name || "keepsake"}.jpg`;
     const isIOS =
       typeof navigator !== "undefined" &&
@@ -485,8 +530,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
     try {
-      const res = await fetch(url);
-      const blob = await res.blob();
+      const blob = await fetchHdBlobStream(url);
 
       if (isIOS) {
         const file = new File([blob], fileName, { type: "image/jpeg" });
@@ -509,13 +553,23 @@ export default function GuestExperience({ event, customFrames }: Props) {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
+      const directUrl =
+        url.includes("res.cloudinary.com") && url.includes("/upload/")
+          ? url.replace("/upload/", "/upload/fl_attachment/")
+          : url;
       const link = document.createElement("a");
-      link.href = url;
+      link.href = directUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
       link.download = fileName;
+      document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
+    } finally {
+      setTimeout(() => setWallDownloadPct(null), 1400);
     }
   };
 
@@ -947,10 +1001,23 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   <>
                     <button
                       type="button"
+                      disabled={wallDownloadPct !== null}
                       onClick={() => downloadToDevice(pendingPhotos[0])}
-                      className="w-full py-3.5 px-4 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg cursor-pointer truncate"
+                      className="relative w-full py-3.5 px-4 bg-[#1C1917] text-[#FAF8F4] border border-white/25 text-xs font-semibold rounded-full shadow-lg cursor-pointer overflow-hidden disabled:cursor-wait"
                     >
-                      Simpan ke Galeri
+                      {wallDownloadPct !== null && (
+                        <span
+                          className="absolute inset-y-0 left-0 bg-white/20 transition-all duration-150"
+                          style={{ width: `${wallDownloadPct}%` }}
+                        />
+                      )}
+                      <span className="relative z-10">
+                        {wallDownloadPct !== null
+                          ? wallDownloadPct >= 100
+                            ? "Tersimpan • 100%"
+                            : `Mengunduh HD... ${wallDownloadPct}%`
+                          : "Simpan ke Galeri (HD)"}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -1033,6 +1100,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
         const handleDownloadSelected = async () => {
           if (!currentSlide) return;
+          if (wallDownloadPct !== null && wallDownloadPct < 100) return;
           const safeName = (selectedAlbum.guest_name || "tamu")
             .trim()
             .replace(/[^a-zA-Z0-9-_]+/g, "-")
@@ -1043,10 +1111,9 @@ export default function GuestExperience({ event, customFrames }: Props) {
             (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
               (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
+          const hdTargetUrl = currentSlide.original_photo_url || currentSlide.photo_url;
           try {
-            const hdTargetUrl = currentSlide.original_photo_url || currentSlide.photo_url;
-            const res = await fetch(hdTargetUrl);
-            const blob = await res.blob();
+            const blob = await fetchHdBlobStream(hdTargetUrl);
             if (isIOS) {
               const file = new File([blob], fileName, { type: "image/jpeg" });
               if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1063,12 +1130,23 @@ export default function GuestExperience({ event, customFrames }: Props) {
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-          } catch {
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
+          } catch (err: unknown) {
+            if (err instanceof Error && err.name === "AbortError") return;
+            const directUrl =
+              hdTargetUrl.includes("res.cloudinary.com") && hdTargetUrl.includes("/upload/")
+                ? hdTargetUrl.replace("/upload/", "/upload/fl_attachment/")
+                : hdTargetUrl;
             const a = document.createElement("a");
-            a.href = currentSlide.original_photo_url || currentSlide.photo_url;
+            a.href = directUrl;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
             a.download = fileName;
+            document.body.appendChild(a);
             a.click();
+            document.body.removeChild(a);
+          } finally {
+            setTimeout(() => setWallDownloadPct(null), 1400);
           }
         };
 
@@ -1238,10 +1316,23 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 <div className="flex flex-col gap-2.5 pt-1">
                   <button
                     type="button"
+                    disabled={wallDownloadPct !== null}
                     onClick={handleDownloadSelected}
-                    className="w-full py-3.5 px-5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-[0.18em] shadow-lg hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
+                    className="relative w-full py-3.5 px-5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-[0.18em] shadow-lg hover:opacity-90 active:scale-[0.98] transition cursor-pointer overflow-hidden disabled:cursor-wait"
                   >
-                    Simpan Foto ke Galeri
+                    {wallDownloadPct !== null && (
+                      <span
+                        className="absolute inset-y-0 left-0 bg-white/20 transition-all duration-150"
+                        style={{ width: `${wallDownloadPct}%` }}
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {wallDownloadPct !== null
+                        ? wallDownloadPct >= 100
+                          ? "Tersimpan • 100%"
+                          : `Mengunduh HD... ${wallDownloadPct}%`
+                        : "Simpan Foto ke Galeri (HD)"}
+                    </span>
                   </button>
 
                   {selectedAlbum.isMine && currentSlide && (
