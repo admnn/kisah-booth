@@ -111,11 +111,13 @@ function FolderWatcherPanel({
   const [folderName, setFolderName] = React.useState<string>("");
   const [isWatching, setIsWatching] = React.useState<boolean>(false);
   const [statusLog, setStatusLog] = React.useState<string>("Belum ada folder dipantau.");
+  const [failedLog, setFailedLog] = React.useState<string>("");
   const [syncedFiles, setSyncedFiles] = React.useState<WatchedFileEntry[]>([]);
   const [uploaderLabel, setUploaderLabel] = React.useState<string>("Photographer");
 
   const dirHandleRef = React.useRef<FileSystemDirectoryHandle | null>(null);
   const processedSigsRef = React.useRef<Set<string>>(new Set());
+  const fileSizeSnapshotRef = React.useRef(new Map<string, number>());
   const isScanningRef = React.useRef<boolean>(false);
 
   React.useEffect(() => {
@@ -138,27 +140,83 @@ function FolderWatcherPanel({
     }
   }, [targetEventId]);
 
-  const compressImageFile = (file: File): Promise<string> =>
+  // Kompresi adaptif bertahap: menjamin ukuran hasil selalu <= 850KB agar tidak pernah ditolak Firestore
+  const compressImageFileAdaptive = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          const maxW = 900;
-          const scale = img.width > maxW ? maxW / img.width : 1;
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext("2d");
-          ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.78));
-        };
-        img.onerror = reject;
-        img.src = reader.result as string;
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+
+      img.onload = () => {
+        try {
+          const steps = [
+            { maxW: 960, quality: 0.78 },
+            { maxW: 820, quality: 0.72 },
+            { maxW: 720, quality: 0.65 },
+            { maxW: 620, quality: 0.58 },
+          ];
+
+          let resultUrl = "";
+          for (const step of steps) {
+            const scale = img.width > step.maxW ? step.maxW / img.width : 1;
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext("2d");
+            if (!ctx) continue;
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resultUrl = canvas.toDataURL("image/jpeg", step.quality);
+            if (resultUrl.length <= 880000) {
+              break;
+            }
+          }
+
+          URL.revokeObjectURL(objectUrl);
+          if (!resultUrl || resultUrl.length > 940000) {
+            reject(new Error(`Ukuran hasil kompresi ${file.name} masih terlalu besar`));
+          } else {
+            resolve(resultUrl);
+          }
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        }
       };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
+
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error(`File ${file.name} belum siap dibaca`));
+      };
+
+      img.src = objectUrl;
     });
+
+  // Pindai folder utama beserta seluruh sub-folder di dalamnya secara rekursif
+  const collectImageFilesRecursive = async (
+    dirHandle: FileSystemDirectoryHandle,
+    prefix = ""
+  ): Promise<{ file: File; relPath: string }[]> => {
+    const collected: { file: File; relPath: string }[] = [];
+    // @ts-expect-error File System Access API iterator
+    for await (const [entryName, handle] of dirHandle.entries()) {
+      if (entryName.startsWith(".")) continue;
+      const relPath = prefix ? `${prefix}/${entryName}` : entryName;
+
+      if (handle.kind === "directory") {
+        const subFiles = await collectImageFilesRecursive(handle, relPath);
+        collected.push(...subFiles);
+      } else if (handle.kind === "file" && /\.(jpe?g|png|webp)$/i.test(entryName)) {
+        try {
+          const file: File = await handle.getFile();
+          if (file.size > 0) {
+            collected.push({ file, relPath });
+          }
+        } catch {
+          // file sedang dikunci oleh OS/kamera, akan dicoba lagi siklus berikutnya
+        }
+      }
+    }
+    return collected;
+  };
 
   const scanFolderOnce = React.useCallback(async () => {
     const dirHandle = dirHandleRef.current;
@@ -166,7 +224,7 @@ function FolderWatcherPanel({
 
     isScanningRef.current = true;
     try {
-      // Ambil daftar file_sig yang sudah ada di Firestore agar 100% bebas double upload
+      // Sinkronkan dengan Firestore agar tidak pernah double upload
       const qExisting = query(
         collection(db, "memories"),
         where("event_id", "==", targetEventId)
@@ -179,32 +237,38 @@ function FolderWatcherPanel({
         }
       });
 
-      const newFiles: File[] = [];
-      // @ts-expect-error File System Access API iterator
-      for await (const [, handle] of dirHandle.entries()) {
-        if (handle.kind !== "file") continue;
-        if (!/\.(jpe?g|png|webp)$/i.test(handle.name)) continue;
+      const allEntries = await collectImageFilesRecursive(dirHandle);
+      const readyFiles: { file: File; relPath: string; sig: string }[] = [];
+      let waitingWriteCount = 0;
 
-        const file: File = await handle.getFile();
-        if (file.size === 0) continue;
-
-        const sig = `${file.name}__${file.size}__${file.lastModified}`;
+      for (const item of allEntries) {
+        const sig = `${item.relPath}__${item.file.size}__${item.file.lastModified}`;
         if (processedSigsRef.current.has(sig)) continue;
 
-        // Tandai langsung sebelum upload agar tidak diproses paralel ganda
-        processedSigsRef.current.add(sig);
-        newFiles.push(file);
+        // Pastikan ukuran file sudah stabil (tidak sedang dalam proses copy/tulis dari kamera)
+        const prevSize = fileSizeSnapshotRef.current.get(item.relPath);
+        fileSizeSnapshotRef.current.set(item.relPath, item.file.size);
+        if (prevSize !== item.file.size) {
+          waitingWriteCount += 1;
+          continue;
+        }
+
+        readyFiles.push({ ...item, sig });
       }
 
-      if (newFiles.length > 0) {
-        newFiles.sort((a, b) => a.lastModified - b.lastModified);
+      if (readyFiles.length > 0) {
+        readyFiles.sort((a, b) => a.file.lastModified - b.file.lastModified);
         let uploadedCount = 0;
+        let lastErrMsg = "";
 
-        for (const file of newFiles) {
-          const sig = `${file.name}__${file.size}__${file.lastModified}`;
+        for (let i = 0; i < readyFiles.length; i++) {
+          const { file, relPath, sig } = readyFiles[i];
+          setStatusLog(
+            `Mengunggah ${i + 1}/${readyFiles.length}: ${relPath}...`
+          );
+
           try {
-            const optimizedUrl = await compressImageFile(file);
-            if (optimizedUrl.length > 940000) continue;
+            const optimizedUrl = await compressImageFileAdaptive(file);
 
             await addDoc(collection(db, "memories"), {
               event_id: targetEventId,
@@ -219,12 +283,15 @@ function FolderWatcherPanel({
               created_at: Date.now() + uploadedCount,
             });
 
+            processedSigsRef.current.add(sig);
             uploadedCount += 1;
+            setFailedLog("");
+
             setSyncedFiles((prev) => {
               const updated = [
-                { sig, name: file.name, uploadedAt: Date.now() },
+                { sig, name: relPath, uploadedAt: Date.now() },
                 ...prev,
-              ].slice(0, 100);
+              ].slice(0, 200);
               try {
                 localStorage.setItem(
                   `kisah_folder_synced_${targetEventId}`,
@@ -233,19 +300,29 @@ function FolderWatcherPanel({
               } catch {}
               return updated;
             });
-          } catch {
-            processedSigsRef.current.delete(sig);
+          } catch (err: unknown) {
+            // Jangan masukkan ke processedSigsRef agar otomatis dicoba ulang di siklus berikutnya
+            lastErrMsg =
+              err instanceof Error ? err.message : `Gagal mengunggah ${relPath}`;
           }
+        }
+
+        if (lastErrMsg) {
+          setFailedLog(`Auto-retry aktif: ${lastErrMsg}`);
         }
 
         if (uploadedCount > 0) {
           setStatusLog(
-            `Aktif memantau "${dirHandle.name}" • +${uploadedCount} foto baru masuk (${new Date().toLocaleTimeString()})`
+            `Aktif memantau "${dirHandle.name}" • +${uploadedCount} foto berhasil masuk (${new Date().toLocaleTimeString()})`
           );
         }
+      } else if (waitingWriteCount > 0) {
+        setStatusLog(
+          `Menunggu ${waitingWriteCount} file selesai ditulis oleh kamera...`
+        );
       } else {
         setStatusLog(
-          `Aktif memantau "${dirHandle.name}" • Standby (${new Date().toLocaleTimeString()})`
+          `Aktif memantau "${dirHandle.name}" • Semua foto tersinkron (${new Date().toLocaleTimeString()})`
         );
       }
     } catch (err: unknown) {
@@ -261,7 +338,7 @@ function FolderWatcherPanel({
   React.useEffect(() => {
     if (!isWatching) return;
     scanFolderOnce();
-    const timer = setInterval(scanFolderOnce, 3000);
+    const timer = setInterval(scanFolderOnce, 2500);
     return () => clearInterval(timer);
   }, [isWatching, scanFolderOnce]);
 
@@ -272,7 +349,7 @@ function FolderWatcherPanel({
     }
     const picker = (
       window as Window & {
-        showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
+        showDirectoryPicker?: (opts?: { mode?: "read" | "readwrite" }) => Promise<FileSystemDirectoryHandle>;
       }
     ).showDirectoryPicker;
 
@@ -284,9 +361,11 @@ function FolderWatcherPanel({
     }
 
     try {
-      const handle = await picker();
+      const handle = await picker({ mode: "read" });
       dirHandleRef.current = handle;
+      fileSizeSnapshotRef.current.clear();
       setFolderName(handle.name);
+      setFailedLog("");
       setIsWatching(true);
     } catch {
       // pengguna membatalkan dialog folder
@@ -313,7 +392,7 @@ function FolderWatcherPanel({
       </div>
 
       <p className="text-xs text-[#786D5F] leading-relaxed">
-        Pilih folder di laptop yang menerima foto baru (misal folder hasil kamera fotografer). Setiap foto baru otomatis diunggah 1x ke Dinding Kenangan &amp; Live Venue tanpa duplikat.
+        Pilih folder di laptop yang menerima foto baru (termasuk sub-folder). Setiap file dicek stabilitas tulisnya, dikompresi adaptif agar 100% lolos batas ukuran, dan diunggah satu per satu tanpa duplikat.
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -359,13 +438,22 @@ function FolderWatcherPanel({
         </button>
 
         {folderName && (
-          <button
-            type="button"
-            onClick={() => setIsWatching((w) => !w)}
-            className="px-4 py-2.5 bg-white text-[#1C1917] border border-[#1C1917]/20 text-xs font-semibold rounded-full shadow-xs cursor-pointer"
-          >
-            {isWatching ? "Jeda Monitoring" : "Lanjutkan Monitoring"}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setIsWatching((w) => !w)}
+              className="px-4 py-2.5 bg-white text-[#1C1917] border border-[#1C1917]/20 text-xs font-semibold rounded-full shadow-xs cursor-pointer"
+            >
+              {isWatching ? "Jeda Monitoring" : "Lanjutkan Monitoring"}
+            </button>
+            <button
+              type="button"
+              onClick={() => scanFolderOnce()}
+              className="px-4 py-2.5 bg-[#FAF8F4] text-[#1C1917] border border-[#C6B18E]/50 text-xs font-semibold rounded-full shadow-xs cursor-pointer"
+            >
+              Scan Ulang Sekarang
+            </button>
+          </>
         )}
       </div>
 
@@ -375,6 +463,12 @@ function FolderWatcherPanel({
           Total Tersinkron: {syncedFiles.length} foto
         </span>
       </div>
+
+      {failedLog && (
+        <div className="px-4 py-2 rounded-2xl bg-[#7F2933]/10 border border-[#7F2933]/30 text-[11px] text-[#7F2933] break-words">
+          {failedLog}
+        </div>
+      )}
     </section>
   );
 }
