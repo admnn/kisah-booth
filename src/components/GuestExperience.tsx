@@ -68,6 +68,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string>("");
   const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [isLoadingMemories, setIsLoadingMemories] = useState<boolean>(true);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
@@ -590,11 +591,25 @@ export default function GuestExperience({ event, customFrames }: Props) {
         >
           {view === "home" && (
             <section className="animate-enter w-full min-h-full flex items-center justify-center px-2 py-2">
-              {groupedCards.length === 0 ? (
-                <div className="text-center py-8 px-6 max-w-sm w-full mx-auto space-y-2 bg-black/45 backdrop-blur-xl rounded-[32px] border border-white/45 text-white shadow-xl overflow-hidden">
-                  <p className="text-base font-medium break-words">Dinding Kenangan Masih Kosong</p>
-                  <p className="text-xs opacity-85 break-words leading-relaxed">
-                    Ketuk tombol Frame atau Moment di bawah untuk mulai mengabadikan momen.
+              {isLoadingMemories ? (
+                <div className="flex flex-col items-center justify-center py-12 px-6 text-center space-y-3 animate-enter">
+                  <div className="w-8 h-8 rounded-full border-2 border-[#C6B18E]/40 border-t-[#1C1917] animate-spin" />
+                  <div className="space-y-1">
+                    <p className="text-xs sm:text-sm font-semibold text-[#1C1917]">
+                      Memuat Dinding Kenangan...
+                    </p>
+                    <p className="text-[11px] text-[#786D5F]">
+                      Menyiapkan foto dan ucapan terbaru untuk Anda
+                    </p>
+                  </div>
+                </div>
+              ) : groupedCards.length === 0 ? (
+                <div className="text-center py-12 px-6 bg-white/75 backdrop-blur-xl rounded-[30px] border border-[#C6B18E]/45 shadow-sm max-w-sm mx-auto space-y-2 animate-enter">
+                  <p className="text-sm font-semibold text-[#1C1917]">
+                    Dinding Kenangan Masih Kosong
+                  </p>
+                  <p className="text-xs text-[#786D5F] leading-relaxed">
+                    Jadilah yang pertama menempelkan foto Photobooth atau Moment di acara ini!
                   </p>
                 </div>
               ) : (
