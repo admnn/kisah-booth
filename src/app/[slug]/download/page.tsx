@@ -8,6 +8,16 @@ import { IconArrowLeft, IconCamera } from "@/components/LuxuryIcons";
 
 const BATCH_SIZE = 12;
 
+// Mengambil URL preview yang ringan & tajam agar halaman terbuka instan tanpa mengunduh file mentah puluhan MB
+function getFastPreviewUrl(item: MemoryItem): string {
+  if (item.photo_url) return item.photo_url;
+  const orig = item.original_photo_url || "";
+  if (orig.includes("res.cloudinary.com") && orig.includes("/upload/")) {
+    return orig.replace("/upload/", "/upload/w_1080,q_auto:good,f_auto/");
+  }
+  return orig;
+}
+
 export default function EventDownloadPage() {
   return (
     <Suspense
@@ -33,6 +43,7 @@ function EventDownloadContent() {
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
+  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -122,8 +133,56 @@ function EventDownloadContent() {
     [filteredPhotos, visibleCount]
   );
 
+  const fetchHdBlobWithProgress = async (
+    url: string,
+    photoId: string
+  ): Promise<Blob> => {
+    setDownloadProgress((prev) => ({ ...prev, [photoId]: 5 }));
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const contentLengthHeader = res.headers.get("Content-Length");
+    const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : 0;
+
+    if (!res.body) {
+      setDownloadProgress((prev) => ({ ...prev, [photoId]: 85 }));
+      const b = await res.blob();
+      setDownloadProgress((prev) => ({ ...prev, [photoId]: 100 }));
+      return b;
+    }
+
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let receivedBytes = 0;
+    let simulatedPct = 10;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        receivedBytes += value.length;
+        if (totalBytes > 0) {
+          const pct = Math.min(99, Math.max(8, Math.round((receivedBytes / totalBytes) * 100)));
+          setDownloadProgress((prev) => ({ ...prev, [photoId]: pct }));
+        } else {
+          simulatedPct = Math.min(94, simulatedPct + 7);
+          setDownloadProgress((prev) => ({ ...prev, [photoId]: simulatedPct }));
+        }
+      }
+    }
+
+    setDownloadProgress((prev) => ({ ...prev, [photoId]: 100 }));
+    const mimeType = res.headers.get("Content-Type") || "image/jpeg";
+    return new Blob(chunks as BlobPart[], { type: mimeType });
+  };
+
   const handleDownloadPhoto = async (item: MemoryItem, index: number, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (downloadProgress[item.id] !== undefined && downloadProgress[item.id] < 100) {
+      return;
+    }
+
     const safeName = (item.guest_name || "tamu")
       .trim()
       .replace(/[^a-zA-Z0-9-_]+/g, "-")
@@ -136,9 +195,7 @@ function EventDownloadContent() {
 
     const targetHdUrl = item.original_photo_url || item.photo_url;
     try {
-      const res = await fetch(targetHdUrl, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
+      const blob = await fetchHdBlobWithProgress(targetHdUrl, item.id);
       const mimeType = blob.type || "image/jpeg";
 
       if (isIOS) {
@@ -165,12 +222,12 @@ function EventDownloadContent() {
       setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") return;
-      // Fallback langsung ke URL HD asli dengan parameter attachment jika CORS membatasi fetch
-      const directDownloadUrl = targetHdUrl.includes("res.cloudinary.com") && targetHdUrl.includes("/upload/")
-        ? targetHdUrl.replace("/upload/", "/upload/fl_attachment/")
-        : targetHdUrl.includes("firebasestorage.googleapis.com")
-          ? `${targetHdUrl}${targetHdUrl.includes("?") ? "&" : "?"}response-content-disposition=${encodeURIComponent(`attachment; filename="${fileName}"`)}`
-          : targetHdUrl;
+      const directDownloadUrl =
+        targetHdUrl.includes("res.cloudinary.com") && targetHdUrl.includes("/upload/")
+          ? targetHdUrl.replace("/upload/", "/upload/fl_attachment/")
+          : targetHdUrl.includes("firebasestorage.googleapis.com")
+            ? `${targetHdUrl}${targetHdUrl.includes("?") ? "&" : "?"}response-content-disposition=${encodeURIComponent(`attachment; filename="${fileName}"`)}`
+            : targetHdUrl;
       const link = document.createElement("a");
       link.href = directDownloadUrl;
       link.target = "_blank";
@@ -179,14 +236,24 @@ function EventDownloadContent() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+    } finally {
+      setTimeout(() => {
+        setDownloadProgress((prev) => {
+          const next = { ...prev };
+          delete next[item.id];
+          return next;
+        });
+      }, 1500);
     }
   };
 
   const handleSharePhoto = async (item: MemoryItem, index: number, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      const res = await fetch((item.original_photo_url || item.photo_url));
-      const blob = await res.blob();
+      const blob = await fetchHdBlobWithProgress(
+        item.original_photo_url || item.photo_url,
+        item.id
+      );
       const file = new File([blob], `${slug}-foto-${index + 1}.jpg`, {
         type: "image/jpeg",
       });
@@ -200,6 +267,14 @@ function EventDownloadContent() {
       }
     } catch {
       handleDownloadPhoto(item, index, e);
+    } finally {
+      setTimeout(() => {
+        setDownloadProgress((prev) => {
+          const next = { ...prev };
+          delete next[item.id];
+          return next;
+        });
+      }, 1500);
     }
   };
 
@@ -253,7 +328,7 @@ function EventDownloadContent() {
               {event.couple_name}
             </h1>
             <p className="text-xs text-[#57534E] leading-relaxed">
-              Gulir ke bawah untuk mencari foto Anda, lalu ketuk foto untuk memunculkan tombol unduh.
+              Gulir ke bawah untuk mencari foto Anda, lalu ketuk foto untuk mengunduh file asli HD.
             </p>
           </div>
 
@@ -285,6 +360,8 @@ function EventDownloadContent() {
           <section className="space-y-6">
             {displayedPhotos.map((item, idx) => {
               const isSelected = selectedPhotoId === item.id;
+              const pct = downloadProgress[item.id];
+              const isDownloading = pct !== undefined;
               const timeLabel = item.created_at
                 ? new Date(item.created_at).toLocaleTimeString([], {
                     hour: "2-digit",
@@ -324,9 +401,9 @@ function EventDownloadContent() {
 
                   <div className="w-full rounded-2xl overflow-hidden bg-[#F5F2EB] flex items-center justify-center">
                     <img
-                      src={(item.original_photo_url || item.photo_url)}
+                      src={getFastPreviewUrl(item)}
                       alt={item.guest_name}
-                      loading={idx < 3 ? "eager" : "lazy"}
+                      loading={idx < 4 ? "eager" : "lazy"}
                       decoding="async"
                       className="w-full h-auto max-h-[82vh] object-contain block"
                     />
@@ -342,22 +419,36 @@ function EventDownloadContent() {
                     <div className="mt-3.5 pt-3 border-t border-[#C6B18E]/30 flex items-center gap-2.5 animate-enter">
                       <button
                         type="button"
+                        disabled={isDownloading}
                         onClick={(e) => handleDownloadPhoto(item, idx, e)}
-                        className="flex-1 py-3.5 px-4 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-wider shadow-lg hover:opacity-90 active:scale-95 transition cursor-pointer"
+                        className="relative flex-1 py-3.5 px-4 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-wider shadow-lg hover:opacity-90 active:scale-95 transition cursor-pointer overflow-hidden disabled:cursor-wait"
                       >
-                        Unduh Foto Ini
+                        {isDownloading && (
+                          <span
+                            className="absolute inset-y-0 left-0 bg-white/20 transition-all duration-150"
+                            style={{ width: `${pct}%` }}
+                          />
+                        )}
+                        <span className="relative z-10">
+                          {isDownloading
+                            ? pct >= 100
+                              ? "Selesai • 100%"
+                              : `Mengunduh HD... ${pct}%`
+                            : "Unduh Foto Ini (HD)"}
+                        </span>
                       </button>
                       <button
                         type="button"
+                        disabled={isDownloading}
                         onClick={(e) => handleSharePhoto(item, idx, e)}
-                        className="py-3.5 px-5 rounded-full bg-[#FAF8F4] text-[#1C1917] border border-[#1C1917]/25 text-xs font-semibold uppercase tracking-wider shadow-xs hover:bg-white active:scale-95 transition cursor-pointer shrink-0"
+                        className="py-3.5 px-5 rounded-full bg-[#FAF8F4] text-[#1C1917] border border-[#1C1917]/25 text-xs font-semibold uppercase tracking-wider shadow-xs hover:bg-white active:scale-95 transition cursor-pointer shrink-0 disabled:opacity-50"
                       >
                         Bagikan
                       </button>
                     </div>
                   ) : (
                     <p className="mt-2.5 text-center text-[10px] uppercase tracking-[0.2em] text-[#8C7A63]">
-                      Ketuk foto untuk mengunduh
+                      Ketuk foto untuk mengunduh HD
                     </p>
                   )}
                 </article>
