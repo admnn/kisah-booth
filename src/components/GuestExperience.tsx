@@ -71,6 +71,8 @@ export default function GuestExperience({ event, customFrames }: Props) {
   const [isLoadingMemories, setIsLoadingMemories] = useState<boolean>(true);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [isDeletingMemory, setIsDeletingMemory] = useState<boolean>(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   const [autoDarkBg, setAutoDarkBg] = useState<boolean>(event.bg_tone === "dark");
@@ -1024,6 +1026,46 @@ export default function GuestExperience({ event, customFrames }: Props) {
           }
         };
 
+        const handleDeleteOwnedSlide = async () => {
+          if (!selectedAlbum.isMine || !currentSlide || isDeletingMemory) return;
+
+          if (confirmDeleteId !== currentSlide.id) {
+            setConfirmDeleteId(currentSlide.id);
+            return;
+          }
+
+          setIsDeletingMemory(true);
+          try {
+            if (audioPlayerRef.current) {
+              audioPlayerRef.current.pause();
+              setPlayingAudioId(null);
+            }
+
+            await deleteDoc(doc(db, "events", event.id, "memories", currentSlide.id));
+
+            setOwnedIds((prev) => {
+              const updated = prev.filter((id) => id !== currentSlide.id);
+              try {
+                localStorage.setItem(`kisah_owned_${event.id}`, JSON.stringify(updated));
+              } catch {
+                // Abaikan jika storage dibatasi
+              }
+              return updated;
+            });
+
+            setConfirmDeleteId(null);
+            if (totalSlides <= 1) {
+              setSelectedAlbumKey(null);
+            } else {
+              setActiveSlideIdx((prev) => Math.max(0, Math.min(prev, totalSlides - 2)));
+            }
+          } catch (err) {
+            console.error("Gagal menghapus kenangan:", err);
+          } finally {
+            setIsDeletingMemory(false);
+          }
+        };
+
         return (
           <div
             onClick={() => {
@@ -1031,6 +1073,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 audioPlayerRef.current.pause();
                 setPlayingAudioId(null);
               }
+              setConfirmDeleteId(null);
               setSelectedAlbumKey(null);
             }}
             className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-enter overflow-y-auto"
@@ -1145,13 +1188,38 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={handleDownloadSelected}
-                  className="w-full py-3.5 px-5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-[0.18em] shadow-lg hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
-                >
-                  Simpan Foto ke Galeri
-                </button>
+                <div className="flex flex-col gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleDownloadSelected}
+                    className="w-full py-3.5 px-5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-[0.18em] shadow-lg hover:opacity-90 active:scale-[0.98] transition cursor-pointer"
+                  >
+                    Simpan Foto ke Galeri
+                  </button>
+
+                  {selectedAlbum.isMine && currentSlide && (
+                    <button
+                      type="button"
+                      disabled={isDeletingMemory}
+                      onClick={handleDeleteOwnedSlide}
+                      className={`w-full py-3 px-5 rounded-full text-xs font-semibold uppercase tracking-[0.16em] border transition cursor-pointer active:scale-[0.98] ${
+                        confirmDeleteId === currentSlide.id
+                          ? "bg-red-600 text-white border-red-600 shadow-md"
+                          : "bg-red-500/10 text-red-700 border-red-500/30 hover:bg-red-500/20"
+                      } disabled:opacity-50`}
+                    >
+                      {isDeletingMemory
+                        ? "Menghapus Foto..."
+                        : confirmDeleteId === currentSlide.id
+                        ? totalSlides > 1
+                          ? "Ketuk Sekali Lagi untuk Hapus Slide Ini"
+                          : "Ketuk Sekali Lagi untuk Hapus Foto"
+                        : totalSlides > 1
+                        ? "Hapus Slide Foto Milikku"
+                        : "Hapus Foto Milikku"}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
