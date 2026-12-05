@@ -147,6 +147,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
       }));
       items.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
       setMemories(items);
+        setIsLoadingMemories(false);
     });
 
     return () => unsubscribe();
