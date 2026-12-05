@@ -585,11 +585,11 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
         <div
           className={`flex-1 flex items-center justify-center w-full ${
-            isWallHome ? "overflow-hidden py-2" : "my-auto py-5"
+            isWallHome ? "overflow-y-auto overscroll-contain items-start sm:items-center pt-3 pb-44" : "my-auto py-5"
           }`}
         >
           {view === "home" && (
-            <section className="animate-enter w-full h-full flex items-center justify-center px-2">
+            <section className="animate-enter w-full min-h-full flex items-center justify-center px-2 py-2">
               {groupedCards.length === 0 ? (
                 <div className="text-center py-8 px-6 max-w-sm w-full mx-auto space-y-2 bg-black/45 backdrop-blur-xl rounded-[32px] border border-white/45 text-white shadow-xl overflow-hidden">
                   <p className="text-base font-medium break-words">Dinding Kenangan Masih Kosong</p>
@@ -909,52 +909,56 @@ export default function GuestExperience({ event, customFrames }: Props) {
           )}
         </div>
 
-        {/* DUA TOMBOL TERPISAH (FRAME & MOMENT) MENGAMBANG AGAK NAIK KE TENGAH */}
+        {/* DUA TOMBOL UTAMA MELAYANG LEBIH TINGGI, BESAR & MUDAH DIPAHAMI */}
         {view === "home" && (
-          <div className="fixed bottom-12 sm:bottom-14 left-1/2 -translate-x-1/2 z-50 flex items-center justify-center gap-3 sm:gap-4 px-4 max-w-full select-none">
-            {/* Tombol Mandiri 1: Photobooth Frame (Maksimal 5 Sesi) */}
+          <div className="fixed bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 flex items-center justify-center gap-3.5 sm:gap-5 px-4 w-full max-w-md select-none">
+            {/* Tombol 1: Photobooth */}
             <button
               type="button"
               onClick={handleOpenFrameBooth}
-              aria-label="Photobooth Frame"
-              className={`group relative flex items-center gap-2.5 pl-2.5 pr-4 sm:pr-5 py-2 rounded-full shadow-[0_18px_45px_rgba(0,0,0,0.35)] backdrop-blur-xl border transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 shrink-0 ${
+              aria-label="Photobooth"
+              className={`group relative flex-1 flex items-center gap-3 pl-3 pr-4 sm:pr-5 py-2.5 sm:py-3 rounded-full shadow-[0_22px_50px_rgba(0,0,0,0.42)] backdrop-blur-xl border-2 transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 min-w-0 ${
                 isFrameLimitReached
-                  ? "opacity-50 bg-[#1C1917] text-white border-white/30"
-                  : "bg-[#1C1917] text-[#FAF8F4] border-white/35"
+                  ? "opacity-55 bg-[#1C1917] text-white border-white/30"
+                  : "bg-[#1C1917]/95 text-[#FAF8F4] border-[#C6B18E]/80"
               }`}
             >
-              <span className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#C6B18E] text-[#1C1917] flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
+              <span className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#C6B18E] text-[#1C1917] flex items-center justify-center shrink-0 shadow-md transition-transform duration-300 group-hover:rotate-6 group-hover:scale-105">
                 {!isFrameLimitReached && (
                   <span className="absolute inset-0 rounded-full bg-[#C6B18E]/45 animate-ping pointer-events-none" />
                 )}
-                <IconFrame className="w-4 h-4 relative z-10" />
+                <IconFrame className="w-5 h-5 relative z-10" />
               </span>
-              <div className="text-left leading-tight">
-                <p className="text-xs font-semibold">Frame</p>
-                <p className="text-[9px] opacity-80">
-                  {usedFrameCount}/{MAX_FRAME_SESSIONS}
+              <div className="text-left leading-snug min-w-0">
+                <p className="text-sm sm:text-base font-bold tracking-tight truncate">
+                  Photobooth
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-[#C6B18E] font-medium truncate">
+                  Bingkai • {usedFrameCount}/{MAX_FRAME_SESSIONS}
                 </p>
               </div>
             </button>
 
-            {/* Tombol Mandiri 2: Share Moment (Maksimal 5 Foto) */}
+            {/* Tombol 2: Moment */}
             <button
               type="button"
               onClick={handleOpenMomentCam}
-              aria-label="Share Moment"
-              className={`group relative flex items-center gap-2.5 pl-2.5 pr-4 sm:pr-5 py-2 rounded-full shadow-[0_18px_45px_rgba(0,0,0,0.35)] backdrop-blur-xl border transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 shrink-0 ${
+              aria-label="Moment"
+              className={`group relative flex-1 flex items-center gap-3 pl-3 pr-4 sm:pr-5 py-2.5 sm:py-3 rounded-full shadow-[0_22px_50px_rgba(0,0,0,0.38)] backdrop-blur-xl border-2 transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-1 min-w-0 ${
                 isMomentLimitReached
-                  ? "opacity-50 bg-white text-[#1C1917] border-[#1C1917]/20"
-                  : "bg-white text-[#1C1917] border-[#1C1917]/25"
+                  ? "opacity-55 bg-white text-[#1C1917] border-[#1C1917]/20"
+                  : "bg-white/95 text-[#1C1917] border-[#1C1917]/25"
               }`}
             >
-              <span className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#1C1917] text-[#FAF8F4] flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
-                <IconCamera className="w-4 h-4 relative z-10" />
+              <span className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#1C1917] text-[#FAF8F4] flex items-center justify-center shrink-0 shadow-md transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105">
+                <IconCamera className="w-5 h-5 relative z-10" />
               </span>
-              <div className="text-left leading-tight">
-                <p className="text-xs font-semibold">Moment</p>
-                <p className="text-[9px] opacity-75">
-                  {usedMomentCount}/{MAX_MOMENT_SESSIONS}
+              <div className="text-left leading-snug min-w-0">
+                <p className="text-sm sm:text-base font-bold tracking-tight truncate">
+                  Moment
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-[#57534E] font-medium truncate">
+                  Foto Bebas • {usedMomentCount}/{MAX_MOMENT_SESSIONS}
                 </p>
               </div>
             </button>
