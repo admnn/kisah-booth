@@ -395,29 +395,31 @@ function LiveWallContent() {
 
       {/* DUA KARTU TERPISAH KIRI & KANAN (GRADIENT TRANSPARAN + OUTLINE ROUNDED, AMAN DI HP & DESKTOP) */}
       <div className="fixed bottom-8 sm:bottom-12 inset-x-4 sm:inset-x-10 z-30 flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2.5 sm:gap-4 pointer-events-none max-w-6xl mx-auto">
-        {/* KIRI: Dua Kartu QR (QR Ikut Berfoto & QR Download Foto) */}
-        <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2.5 sm:gap-3 min-w-0">
+        {/* KIRI: Dua Kartu QR dengan Deskripsi & Cara Penggunaan Singkat */}
+        <div className="flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-3.5 min-w-0 max-w-3xl">
           {qrImageUrl && (
             <div
-              className={`flex-1 sm:flex-initial flex items-center gap-2.5 p-2.5 pr-4 rounded-[26px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] overflow-hidden min-w-0 ${
+              className={`flex-1 flex items-center gap-3 p-3 pr-4 rounded-[28px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.2)] overflow-hidden min-w-0 ${
                 isDarkBg
-                  ? "bg-gradient-to-br from-white/25 via-white/10 to-transparent border-white/45 text-white"
-                  : "bg-gradient-to-br from-white/75 via-white/40 to-white/20 border-[#1C1917]/25 text-[#1C1917]"
+                  ? "bg-gradient-to-br from-white/25 via-white/12 to-transparent border-white/45 text-white"
+                  : "bg-gradient-to-br from-white/85 via-white/55 to-white/30 border-[#1C1917]/25 text-[#1C1917]"
               }`}
             >
               <img
-                      decoding="async"
+                decoding="async"
                 src={qrImageUrl}
                 alt="Scan QR Ikut Berfoto"
-                className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-2xl block bg-white p-1.5 shadow-md shrink-0"
+                className="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-2xl block bg-white p-1.5 shadow-md shrink-0"
               />
-              <div className="text-left leading-tight min-w-0">
-                <span className="inline-block px-2 py-0.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[8px] uppercase tracking-[0.18em] mb-0.5">
-                  Scan QR 1
+              <div className="text-left space-y-1 min-w-0">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[9px] uppercase tracking-[0.18em] font-semibold">
+                  1 • Berfoto &amp; Ucapan
                 </span>
-                <p className="text-xs sm:text-sm font-semibold truncate">Ikut Berfoto</p>
-                <p className="text-[9px] opacity-85 truncate">
-                  /{slug}
+                <p className="text-sm sm:text-base font-bold leading-snug">
+                  Ikut Berfoto
+                </p>
+                <p className="text-[10px] sm:text-xs opacity-90 leading-snug">
+                  Scan kamera HP → pilih Photobooth/Moment → foto tampil di layar.
                 </p>
               </div>
             </div>
@@ -425,25 +427,27 @@ function LiveWallContent() {
 
           {downloadQrImageUrl && (
             <div
-              className={`flex-1 sm:flex-initial flex items-center gap-2.5 p-2.5 pr-4 rounded-[26px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.18)] overflow-hidden min-w-0 ${
+              className={`flex-1 flex items-center gap-3 p-3 pr-4 rounded-[28px] backdrop-blur-xl border shadow-[0_16px_40px_rgba(0,0,0,0.2)] overflow-hidden min-w-0 ${
                 isDarkBg
-                  ? "bg-gradient-to-br from-white/25 via-white/10 to-transparent border-white/45 text-white"
-                  : "bg-gradient-to-br from-white/75 via-white/40 to-white/20 border-[#1C1917]/25 text-[#1C1917]"
+                  ? "bg-gradient-to-br from-white/25 via-white/12 to-transparent border-white/45 text-white"
+                  : "bg-gradient-to-br from-white/85 via-white/55 to-white/30 border-[#1C1917]/25 text-[#1C1917]"
               }`}
             >
               <img
-                      decoding="async"
+                decoding="async"
                 src={downloadQrImageUrl}
                 alt="Scan QR Download Foto"
-                className="w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-2xl block bg-white p-1.5 shadow-md shrink-0"
+                className="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 rounded-2xl block bg-white p-1.5 shadow-md shrink-0"
               />
-              <div className="text-left leading-tight min-w-0">
-                <span className="inline-block px-2 py-0.5 rounded-full bg-[#C6B18E] text-[#1C1917] font-semibold text-[8px] uppercase tracking-[0.18em] mb-0.5">
-                  Scan QR 2
+              <div className="text-left space-y-1 min-w-0">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#C6B18E] text-[#1C1917] font-bold text-[9px] uppercase tracking-[0.18em]">
+                  2 • Simpan Galeri
                 </span>
-                <p className="text-xs sm:text-sm font-semibold truncate">Download Foto</p>
-                <p className="text-[9px] opacity-85 truncate">
-                  /{slug}/download
+                <p className="text-sm sm:text-base font-bold leading-snug">
+                  Download Foto
+                </p>
+                <p className="text-[10px] sm:text-xs opacity-90 leading-snug">
+                  Scan kamera HP → cari &amp; ketuk foto Anda → simpan ke galeri HP.
                 </p>
               </div>
             </div>
