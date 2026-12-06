@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { db, MemoryItem, EventData } from "@/lib/firebase";
+import { getGridPreviewUrl, getModalPreviewUrl } from "@/lib/imagePreview";
 import { IconCamera } from "@/components/LuxuryIcons";
 
 interface LiveAlbumRepresentative {
@@ -43,6 +44,7 @@ function LiveWallContent() {
   const [joinUrl, setJoinUrl] = useState("");
   const [downloadUrl, setDownloadUrl] = useState("");
   const [autoDarkBg, setAutoDarkBg] = useState<boolean>(false);
+  const [isLoadingWall, setIsLoadingWall] = useState<boolean>(true);
 
   const knownIdsRef = useRef<Set<string>>(new Set());
   const isInitialLoadRef = useRef<boolean>(true);
@@ -75,6 +77,7 @@ function LiveWallContent() {
             list.forEach((item) => knownIdsRef.current.add(item.id));
             isInitialLoadRef.current = false;
             setMemories(list);
+            setIsLoadingWall(false);
             return;
           }
 
@@ -308,14 +311,14 @@ function LiveWallContent() {
               {incomingAlbum.items.length > 1 && incomingAlbum.items[1] && (
                 <img
                       decoding="async"
-                  src={incomingAlbum.items[1].photo_url}
+                  src={getModalPreviewUrl(incomingAlbum.items[1])}
                   alt=""
                   className="absolute max-h-[50vh] w-auto object-contain rounded-none translate-x-3 translate-y-3 rotate-3 opacity-85 shadow-lg"
                 />
               )}
               <img
                       decoding="async"
-                src={incomingAlbum.items[0].photo_url}
+                src={getModalPreviewUrl(incomingAlbum.items[0])}
                 alt={incomingAlbum.guest_name}
                 className="relative z-10 max-h-[52vh] max-w-[82vw] w-auto object-contain rounded-none shadow-[0_28px_70px_rgba(0,0,0,0.42)] block"
               />
@@ -336,7 +339,19 @@ function LiveWallContent() {
 
       {/* DINDING UTAMA CLEAN: TANPA GARIS PUTUS-PUTUS, MURNI FOTO & BINGKAI TAMU */}
       <section className="relative z-10 flex-1 flex items-center justify-center w-full py-2 overflow-hidden">
-        {albumList.length > 0 && (
+        {isLoadingWall && (
+          <div className="w-full max-w-xs mx-auto bg-black/55 backdrop-blur-2xl border border-white/25 text-white rounded-3xl p-5 text-center space-y-2.5 shadow-2xl">
+            <div className="w-6 h-6 mx-auto rounded-full border-2 border-white/30 border-t-white animate-spin" />
+            <div className="flex justify-between text-[11px] font-semibold">
+              <span>Menyiapkan Live Wall...</span>
+              <span>70%</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+              <div className="h-full w-3/4 bg-white rounded-full animate-pulse" />
+            </div>
+          </div>
+        )}
+        {!isLoadingWall && albumList.length > 0 && (
           <div
             className={`flex flex-wrap justify-center items-center content-center ${sizing.gapClass} max-w-7xl mx-auto w-full px-1`}
           >
@@ -356,7 +371,7 @@ function LiveWallContent() {
                     {isMoment && alb.items.length > 1 && alb.items[1] && (
                       <img
                       decoding="async"
-                        src={alb.items[1].photo_url}
+                        src={getGridPreviewUrl(alb.items[1])}
                         alt=""
                         className={`absolute ${sizing.photoMaxH} w-auto object-contain rounded-none translate-x-1.5 -translate-y-1.5 rotate-3 opacity-80 shadow-xs pointer-events-none`}
                       />
@@ -364,7 +379,7 @@ function LiveWallContent() {
 
                     <img
                       decoding="async"
-                      src={cover.photo_url}
+                      src={getGridPreviewUrl(cover)}
                       alt={alb.guest_name}
                       className={`relative z-10 ${sizing.photoMaxH} w-auto object-contain rounded-none shadow-[0_8px_20px_rgba(0,0,0,0.28)] block`}
                     />

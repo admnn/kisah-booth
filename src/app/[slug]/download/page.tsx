@@ -4,26 +4,20 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { db, EventData, MemoryItem } from "@/lib/firebase";
+import { getGridPreviewUrl, getHdDownloadUrl } from "@/lib/imagePreview";
 import { IconArrowLeft, IconCamera } from "@/components/LuxuryIcons";
 
 const BATCH_SIZE = 12;
-
-// Mengambil URL preview yang ringan & tajam agar halaman terbuka instan tanpa mengunduh file mentah puluhan MB
-function getFastPreviewUrl(item: MemoryItem): string {
-  if (item.photo_url) return item.photo_url;
-  const orig = item.original_photo_url || "";
-  if (orig.includes("res.cloudinary.com") && orig.includes("/upload/")) {
-    return orig.replace("/upload/", "/upload/w_1080,q_auto:good,f_auto/");
-  }
-  return orig;
-}
 
 export default function EventDownloadPage() {
   return (
     <Suspense
       fallback={
         <main className="min-h-screen paper-grain text-[#1C1917] flex items-center justify-center p-6 select-none">
-          <div className="w-6 h-6 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
+          <div className="w-full max-w-xs bg-white/80 backdrop-blur-xl p-6 rounded-3xl border border-[#C6B18E]/40 text-center space-y-3 shadow-lg">
+            <div className="w-7 h-7 mx-auto rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
+            <p className="text-xs font-semibold text-[#1C1917]">Menyiapkan Galeri...</p>
+          </div>
         </main>
       }
     >
@@ -38,7 +32,9 @@ function EventDownloadContent() {
 
   const [event, setEvent] = useState<EventData | null>(null);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingEvent, setLoadingEvent] = useState(true);
+  const [loadingMemories, setLoadingMemories] = useState(true);
+  const [loadedImgIds, setLoadedImgIds] = useState<Record<string, boolean>>({});
   const [notFound, setNotFound] = useState(false);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -55,7 +51,7 @@ function EventDownloadContent() {
       const cachedEv = sessionStorage.getItem(`kisah_event_${slug}`);
       if (cachedEv) {
         setEvent(JSON.parse(cachedEv));
-        setLoading(false);
+        setLoadingEvent(false);
       }
     } catch {}
 
@@ -65,13 +61,14 @@ function EventDownloadContent() {
         const snap = await getDocs(qEvent);
         if (snap.empty) {
           setNotFound(true);
-          setLoading(false);
+          setLoadingEvent(false);
+          setLoadingMemories(false);
           return;
         }
         const docSnap = snap.docs[0];
         const ev = { id: docSnap.id, ...(docSnap.data() as Omit<EventData, "id">) };
         setEvent(ev);
-        setLoading(false);
+        setLoadingEvent(false);
         try {
           sessionStorage.setItem(`kisah_event_${slug}`, JSON.stringify(ev));
         } catch {}
@@ -81,17 +78,25 @@ function EventDownloadContent() {
           where("event_id", "==", ev.id),
           where("is_visible", "==", true)
         );
-        unsubMemories = onSnapshot(qMem, (memSnap) => {
-          const list: MemoryItem[] = memSnap.docs.map((m) => ({
-            id: m.id,
-            ...(m.data() as Omit<MemoryItem, "id">),
-          }));
-          list.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
-          setMemories(list);
-        });
+        unsubMemories = onSnapshot(
+          qMem,
+          (memSnap) => {
+            const list: MemoryItem[] = memSnap.docs.map((m) => ({
+              id: m.id,
+              ...(m.data() as Omit<MemoryItem, "id">),
+            }));
+            list.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+            setMemories(list);
+            setLoadingMemories(false);
+          },
+          () => {
+            setLoadingMemories(false);
+          }
+        );
       } catch {
         setNotFound(true);
-        setLoading(false);
+        setLoadingEvent(false);
+        setLoadingMemories(false);
       }
     })();
 
@@ -132,6 +137,17 @@ function EventDownloadContent() {
     () => filteredPhotos.slice(0, visibleCount),
     [filteredPhotos, visibleCount]
   );
+
+  // Hitung persentase progress loading batch gambar awal agar terasa instan & informatif
+  const initialBatch = displayedPhotos.slice(0, 6);
+  const loadedInitialCount = initialBatch.filter((item) => loadedImgIds[item.id]).length;
+  const galleryLoadPct = useMemo(() => {
+    if (loadingEvent) return 22;
+    if (loadingMemories) return 58;
+    if (initialBatch.length === 0) return 100;
+    const imgRatio = loadedInitialCount / initialBatch.length;
+    return Math.min(100, Math.round(65 + imgRatio * 35));
+  }, [loadingEvent, loadingMemories, initialBatch.length, loadedInitialCount]);
 
   const fetchHdBlobWithProgress = async (
     url: string,
@@ -193,7 +209,7 @@ function EventDownloadContent() {
       (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
-    const targetHdUrl = item.original_photo_url || item.photo_url;
+    const targetHdUrl = getHdDownloadUrl(item);
     try {
       const blob = await fetchHdBlobWithProgress(targetHdUrl, item.id);
       const mimeType = blob.type || "image/jpeg";
@@ -225,9 +241,7 @@ function EventDownloadContent() {
       const directDownloadUrl =
         targetHdUrl.includes("res.cloudinary.com") && targetHdUrl.includes("/upload/")
           ? targetHdUrl.replace("/upload/", "/upload/fl_attachment/")
-          : targetHdUrl.includes("firebasestorage.googleapis.com")
-            ? `${targetHdUrl}${targetHdUrl.includes("?") ? "&" : "?"}response-content-disposition=${encodeURIComponent(`attachment; filename="${fileName}"`)}`
-            : targetHdUrl;
+          : targetHdUrl;
       const link = document.createElement("a");
       link.href = directDownloadUrl;
       link.target = "_blank";
@@ -250,10 +264,7 @@ function EventDownloadContent() {
   const handleSharePhoto = async (item: MemoryItem, index: number, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      const blob = await fetchHdBlobWithProgress(
-        item.original_photo_url || item.photo_url,
-        item.id
-      );
+      const blob = await fetchHdBlobWithProgress(getHdDownloadUrl(item), item.id);
       const file = new File([blob], `${slug}-foto-${index + 1}.jpg`, {
         type: "image/jpeg",
       });
@@ -278,15 +289,7 @@ function EventDownloadContent() {
     }
   };
 
-  if (loading && !event) {
-    return (
-      <main className="min-h-screen paper-grain text-[#1C1917] flex items-center justify-center p-6 select-none">
-        <div className="w-6 h-6 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
-      </main>
-    );
-  }
-
-  if (notFound || !event) {
+  if (notFound) {
     return (
       <main className="min-h-screen paper-grain text-[#1C1917] flex items-center justify-center p-6 select-none">
         <div className="text-center space-y-2 max-w-sm mx-auto">
@@ -316,7 +319,7 @@ function EventDownloadContent() {
             </a>
 
             <span className="px-3.5 py-1.5 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[10px] uppercase tracking-[0.2em] font-semibold shrink-0">
-              {memories.length} Foto Tersedia
+              {loadingMemories ? "Memuat..." : `${memories.length} Foto Tersedia`}
             </span>
           </div>
 
@@ -325,10 +328,10 @@ function EventDownloadContent() {
               Galeri Unduhan Resmi
             </p>
             <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-[#1C1917] break-words">
-              {event.couple_name}
+              {event?.couple_name || "Memuat Acara..."}
             </h1>
             <p className="text-xs text-[#57534E] leading-relaxed">
-              Gulir ke bawah untuk mencari foto Anda, lalu ketuk foto untuk mengunduh file asli HD.
+              Preview ringan untuk akses super cepat. Ketuk foto mana saja untuk mengunduh versi HD asli.
             </p>
           </div>
 
@@ -344,7 +347,37 @@ function EventDownloadContent() {
           </div>
         </header>
 
-        {displayedPhotos.length === 0 ? (
+        {/* PROGRESS BAR LOADING GALERI (MENCEGAH TAMPILAN KOSONG SAAT MEMUAT) */}
+        {(loadingEvent || loadingMemories || galleryLoadPct < 100) && (
+          <div className="bg-white/80 backdrop-blur-xl p-4 rounded-2xl border border-[#C6B18E]/45 shadow-xs space-y-2 animate-enter">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#1C1917]">
+              <span>Memuat Pratinjau Galeri...</span>
+              <span>{galleryLoadPct}%</span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-[#C6B18E]/25 overflow-hidden">
+              <div
+                className="h-full bg-[#1C1917] rounded-full transition-all duration-300"
+                style={{ width: `${galleryLoadPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {loadingEvent || loadingMemories ? (
+          <section className="space-y-4">
+            {[1, 2, 3].map((sk) => (
+              <div
+                key={sk}
+                className="bg-white/65 backdrop-blur-md p-4 rounded-[28px] border border-[#C6B18E]/30 space-y-3 animate-pulse"
+              >
+                <div className="h-4 w-32 bg-[#C6B18E]/30 rounded-full" />
+                <div className="w-full h-64 bg-[#C6B18E]/20 rounded-2xl flex items-center justify-center">
+                  <div className="w-6 h-6 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
+                </div>
+              </div>
+            ))}
+          </section>
+        ) : displayedPhotos.length === 0 ? (
           <div className="text-center py-12 px-6 bg-white/75 backdrop-blur-xl rounded-[28px] border border-[#C6B18E]/40 space-y-2">
             <IconCamera className="w-7 h-7 mx-auto text-[#8C7A63]" />
             <p className="text-sm font-semibold text-[#1C1917]">
@@ -360,6 +393,7 @@ function EventDownloadContent() {
           <section className="space-y-6">
             {displayedPhotos.map((item, idx) => {
               const isSelected = selectedPhotoId === item.id;
+              const isImgReady = Boolean(loadedImgIds[item.id]);
               const pct = downloadProgress[item.id];
               const isDownloading = pct !== undefined;
               const timeLabel = item.created_at
@@ -399,13 +433,33 @@ function EventDownloadContent() {
                     )}
                   </div>
 
-                  <div className="w-full rounded-2xl overflow-hidden bg-[#F5F2EB] flex items-center justify-center">
+                  <div className="relative w-full min-h-[220px] rounded-2xl overflow-hidden bg-[#F5F2EB] flex items-center justify-center">
+                    {!isImgReady && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#F5F2EB] animate-pulse">
+                        <div className="w-5 h-5 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
+                        <span className="text-[10px] font-medium text-[#8C7A63]">
+                          Memuat foto...
+                        </span>
+                      </div>
+                    )}
                     <img
-                      src={getFastPreviewUrl(item)}
+                      src={getGridPreviewUrl(item)}
                       alt={item.guest_name}
-                      loading={idx < 4 ? "eager" : "lazy"}
+                      loading={idx < 6 ? "eager" : "lazy"}
                       decoding="async"
-                      className="w-full h-auto max-h-[82vh] object-contain block"
+                      onLoad={() =>
+                        setLoadedImgIds((prev) =>
+                          prev[item.id] ? prev : { ...prev, [item.id]: true }
+                        )
+                      }
+                      onError={() =>
+                        setLoadedImgIds((prev) =>
+                          prev[item.id] ? prev : { ...prev, [item.id]: true }
+                        )
+                      }
+                      className={`w-full h-auto max-h-[82vh] object-contain block transition-opacity duration-300 ${
+                        isImgReady ? "opacity-100" : "opacity-0"
+                      }`}
                     />
                   </div>
 
