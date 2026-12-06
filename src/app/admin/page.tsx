@@ -614,6 +614,7 @@ function AdminDashboardContent() {
   const [eventDate, setEventDate] = useState("");
   const [venue, setVenue] = useState("");
   const [retentionHours, setRetentionHours] = useState<number>(72);
+  const [eventPackage, setEventPackage] = useState<"booth_live" | "monitoring_live" | "full">("full");
 
   // Form Custom Canvas & Background
   const [selectedEventId, setSelectedEventId] = useState("");
@@ -844,11 +845,18 @@ function AdminDashboardContent() {
       bg_tone: "light",
       retention_hours: retentionHours > 0 ? retentionHours : null,
       expires_at: retentionHours > 0 ? Date.now() + retentionHours * 60 * 60 * 1000 : null,
+      event_package: eventPackage,
     });
     setSlug("");
     setCoupleName("");
     setEventDate("");
     setVenue("");
+    setEventPackage("full");
+    loadAll();
+  };
+
+  const updateEventPackage = async (ev: EventData, pkg: "booth_live" | "monitoring_live" | "full") => {
+    await updateDoc(doc(db, "events", ev.id), { event_package: pkg });
     loadAll();
   };
 
@@ -1041,6 +1049,50 @@ function AdminDashboardContent() {
               <option value={0}>Manual / Tanpa Batas Waktu</option>
             </select>
           </div>
+          <div className="sm:col-span-2 space-y-2 pt-2 border-t border-[#1E1C1A]/10">
+            <label className="block text-xs text-[#6B645B] font-medium">
+              Pilih Paket Layanan &amp; Tampilan QR Live Venue:
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {[
+                {
+                  id: "booth_live" as const,
+                  title: "Opsi 1 • Photobooth + Live",
+                  desc: "Photobooth, Moment & Live Venue (QR Join + QR Download)",
+                },
+                {
+                  id: "monitoring_live" as const,
+                  title: "Opsi 2 • Monitoring + Live",
+                  desc: "Auto-upload folder kamera & Live Venue (Hanya QR Download)",
+                },
+                {
+                  id: "full" as const,
+                  title: "Opsi 3 • Paket Lengkap",
+                  desc: "Photobooth, Moment, Monitoring Folder & Live Venue Lengkap",
+                },
+              ].map((opt) => {
+                const active = eventPackage === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setEventPackage(opt.id)}
+                    className={`text-left p-3 rounded-xl border transition cursor-pointer ${
+                      active
+                        ? "border-[#1E1C1A] bg-[#1E1C1A] text-[#FAF8F4] shadow-sm"
+                        : "border-[#1E1C1A]/20 bg-[#FAF8F4]/60 text-[#1E1C1A] hover:border-[#1E1C1A]/50"
+                    }`}
+                  >
+                    <p className="text-xs font-semibold">{opt.title}</p>
+                    <p className={`text-[10px] mt-1 leading-snug ${active ? "text-white/80" : "text-[#6B645B]"}`}>
+                      {opt.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <button
             type="submit"
             className="sm:col-span-2 py-3 bg-[#1E1C1A] text-[#FAF8F4] text-xs rounded-full cursor-pointer"
@@ -1068,6 +1120,13 @@ function AdminDashboardContent() {
                         Event Utama (/)
                       </span>
                     )}
+                    <span className="px-2.5 py-0.5 bg-[#C6B18E]/30 text-[#1E1C1A] text-[10px] font-medium rounded-full">
+                      {ev.event_package === "booth_live"
+                        ? "Opsi 1: Photobooth + Live"
+                        : ev.event_package === "monitoring_live"
+                        ? "Opsi 2: Monitoring + Live"
+                        : "Opsi 3: Paket Lengkap"}
+                    </span>
                   </div>
                   <p className="text-xs text-[#7D756B]">
                     /{ev.slug} • {ev.event_date} • {ev.venue}
@@ -1133,6 +1192,17 @@ function AdminDashboardContent() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={ev.event_package ?? "full"}
+                    onChange={(e) =>
+                      updateEventPackage(ev, e.target.value as "booth_live" | "monitoring_live" | "full")
+                    }
+                    className="border border-[#1E1C1A]/25 rounded-full px-3 py-1 bg-white text-[11px] font-medium"
+                  >
+                    <option value="booth_live">Opsi 1: Photobooth + Live</option>
+                    <option value="monitoring_live">Opsi 2: Monitoring + Live (1 QR)</option>
+                    <option value="full">Opsi 3: Lengkap (Semua Fitur)</option>
+                  </select>
                   <select
                     value={ev.retention_hours ?? 0}
                     onChange={(e) => updateEventRetention(ev, Number(e.target.value))}

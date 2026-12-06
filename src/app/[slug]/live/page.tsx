@@ -290,13 +290,19 @@ function LiveWallContent() {
 
   const sizing = getWallItemSizing(Math.max(albumList.length, 1));
 
-  const qrImageUrl = joinUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=540x540&margin=8&data=${encodeURIComponent(joinUrl)}`
-    : "";
+  const activePackage = event?.event_package ?? "full";
+  const showJoinQr = activePackage === "booth_live" || activePackage === "full";
+  const showDownloadQr = true;
 
-  const downloadQrImageUrl = downloadUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=540x540&margin=8&data=${encodeURIComponent(downloadUrl)}`
-    : "";
+  const qrImageUrl =
+    showJoinQr && joinUrl
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=540x540&margin=8&data=${encodeURIComponent(joinUrl)}`
+      : "";
+
+  const downloadQrImageUrl =
+    showDownloadQr && downloadUrl
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=540x540&margin=8&data=${encodeURIComponent(downloadUrl)}`
+      : "";
 
   const hasBgPhoto = Boolean(event?.bg_photo_url);
   const isDarkBg = hasBgPhoto && autoDarkBg;
@@ -491,7 +497,7 @@ function LiveWallContent() {
               />
               <div className="text-left space-y-1 min-w-0">
                 <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#C6B18E] text-[#1C1917] font-bold text-[9px] uppercase tracking-[0.18em]">
-                  2 • Simpan Galeri
+                  {showJoinQr ? "2 • Simpan Galeri" : "Scan • Simpan Galeri"}
                 </span>
                 <p className="text-sm sm:text-base font-bold leading-snug">
                   Download Foto

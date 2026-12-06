@@ -28,6 +28,7 @@ export interface EventData {
   bg_tone?: "light" | "dark";
   retention_hours?: number | null;
   expires_at?: number | null;
+  event_package?: "booth_live" | "monitoring_live" | "full";
 }
 
 export interface SlotBox {
