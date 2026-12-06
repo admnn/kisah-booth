@@ -113,6 +113,8 @@ export default function GuestExperience({ event, customFrames }: Props) {
   const [uploadProgressPct, setUploadProgressPct] = useState<number>(0);
   const [uploadError, setUploadError] = useState<string>("");
   const [loadedWallImgIds, setLoadedWallImgIds] = useState<Record<string, boolean>>({});
+  const [visibleWallCount, setVisibleWallCount] = useState<number>(24);
+  const wallLoadMoreRef = useRef<HTMLDivElement | null>(null);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [isLoadingMemories, setIsLoadingMemories] = useState<boolean>(true);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
@@ -768,7 +770,27 @@ export default function GuestExperience({ event, customFrames }: Props) {
     };
   };
 
-  const initialWallBatch = groupedCards.slice(0, 6);
+  const visibleWallCards = React.useMemo(
+    () => groupedCards.slice(0, visibleWallCount),
+    [groupedCards, visibleWallCount]
+  );
+
+  useEffect(() => {
+    const target = wallLoadMoreRef.current;
+    if (!target) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setVisibleWallCount((prev) => Math.min(prev + 24, groupedCards.length));
+        }
+      },
+      { rootMargin: "650px" }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [groupedCards.length]);
+
+  const initialWallBatch = groupedCards.slice(0, 4);
   const loadedWallCount = initialWallBatch.filter((c) => loadedWallImgIds[c.items[0].id]).length;
   const wallPct =
     initialWallBatch.length === 0
@@ -879,7 +901,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   )}
                 <div className="w-full max-w-6xl mx-auto">
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
-                    {groupedCards.map((card, idx) => {
+                    {visibleWallCards.map((card, idx) => {
                       const coverItem = card.items[0];
                       const isPlaying = playingAudioId === card.groupKey;
                       const isMoment = card.memory_type === "moment";
@@ -897,7 +919,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                           className="aspect-[3/4] bg-black/30 touch-manipulation pointer-events-auto cursor-pointer relative overflow-hidden rounded-none shadow-md"
                         >
                           <img
-                            loading={idx < 10 ? "eager" : "lazy"}
+                            loading={idx < 8 ? "eager" : "lazy"}
                             decoding="async"
                             src={getGridPreviewUrl(coverItem)}
                             alt={card.guest_name}
@@ -920,7 +942,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                           {/* Lencana atas minimalis */}
                           <div className="absolute top-2 left-2 right-2 flex justify-between items-center gap-1 pointer-events-none">
                             {card.isMine ? (
-                              <span className="px-2 py-0.5 bg-black/55 backdrop-blur-md text-white text-[8px] font-semibold tracking-wider uppercase border border-white/20">
+                              <span className="px-2 py-0.5 bg-black/70 text-white text-[8px] font-semibold tracking-wider uppercase border border-white/20">
                                 Milikku
                               </span>
                             ) : (
@@ -928,7 +950,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                             )}
 
                             {isMoment && card.items.length > 1 && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-black/55 backdrop-blur-md text-white text-[9px] font-semibold border border-white/20">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-black/70 text-white text-[9px] font-semibold border border-white/20">
                                 <IconCamera className="w-2.5 h-2.5" />
                                 <span>{card.items.length}</span>
                               </span>
@@ -954,7 +976,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                                 onClick={(e) => toggleAudioPreview(card, e)}
                                 aria-label="Putar pesan suara"
                                 title="Putar pesan suara"
-                                className={`shrink-0 flex items-center justify-center w-6 h-6 rounded-full backdrop-blur-md border border-white/30 shadow transition cursor-pointer ${
+                                className={`shrink-0 flex items-center justify-center w-6 h-6 rounded-full border border-white/30 shadow transition cursor-pointer ${
                                   isPlaying
                                     ? "bg-[#7F2933] text-white"
                                     : "bg-black/55 text-white hover:bg-black/75"
@@ -968,7 +990,9 @@ export default function GuestExperience({ event, customFrames }: Props) {
                       );
                     })}
                   </div>
-                  
+                  {visibleWallCount < groupedCards.length && (
+                    <div ref={wallLoadMoreRef} className="w-full h-12 mt-3" aria-hidden="true" />
+                  )}
                 </div>
                 </div>
               )}
