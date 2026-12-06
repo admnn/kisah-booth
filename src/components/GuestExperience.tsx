@@ -1053,7 +1053,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                             : "bg-white text-[#1C1917] hover:bg-white/90 active:scale-95"
                         }`}
                       >
-                        <IconMic className={`w-4 h-4 shrink-0 ${isRecording ? "animate-pulse" : ""}`} />
+                        <IconMic className={`w-4 h-4 shrink-0 ${isRecording ? "" : ""}`} />
                         <span className="truncate">
                           {isRecording ? "Lepas untuk Selesai" : "Tahan untuk Rekam Suara"}
                         </span>

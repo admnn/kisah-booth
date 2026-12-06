@@ -361,7 +361,7 @@ function LiveWallContent() {
               return (
                 <div
                   key={alb.groupKey}
-                  className={`relative flex flex-col items-center justify-center shrink-0 transition-all duration-500 ${
+                  className={`relative flex flex-col items-center justify-center shrink-0  ${
                     isSettling ? "animate-slot-settle z-20" : ""
                   }`}
                 >

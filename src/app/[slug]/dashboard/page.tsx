@@ -1,4 +1,5 @@
 "use client";
+import { getGridPreviewUrl } from "@/lib/imagePreview";
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
@@ -302,7 +303,7 @@ function DashboardContent() {
                     m.is_visible ? "bg-white/90 border-[#1A1918]/15" : "bg-amber-50/70 border-amber-300 opacity-75"
                   }`}
                 >
-                  <img src={m.photo_url} alt={m.guest_name} className="w-full aspect-[3/4] object-cover rounded-lg" />
+                  <img src={getGridPreviewUrl(m)} alt={m.guest_name} className="w-full aspect-[3/4] object-cover rounded-lg" />
                   <div>
                     <p className="font-semibold text-sm truncate">{m.guest_name}</p>
                     {m.wish_note && <p className="text-xs text-[#5C5852] line-clamp-2">{m.wish_note}</p>}

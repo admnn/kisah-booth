@@ -117,3 +117,20 @@ img {
   opacity: 1 !important;
   transform: none !important;
 }
+
+
+/* global-anti-lag-60fps */
+@media (max-width: 768px) {
+  .backdrop-blur-2xl,
+  .backdrop-blur-xl,
+  .backdrop-blur-lg,
+  .backdrop-blur-md,
+  .backdrop-blur-sm {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+img {
+  content-visibility: auto;
+}
