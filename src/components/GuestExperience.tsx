@@ -900,7 +900,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     </div>
                   )}
                 <div className="w-full max-w-6xl mx-auto">
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
+                  <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 gap-2.5 sm:gap-3.5">
                     {visibleWallCards.map((card, idx) => {
                       const coverItem = card.items[0];
                       const isPlaying = playingAudioId === card.groupKey;
@@ -909,14 +909,14 @@ export default function GuestExperience({ event, customFrames }: Props) {
                       return (
                         <article
                           key={card.groupKey}
-                          style={{ contentVisibility: "auto", containIntrinsicSize: "220px 293px" }}
+                          style={{ contentVisibility: "auto", containIntrinsicSize: "220px 280px" }}
                           onClick={() => {
                             setActiveSlideIdx(0);
                             setSelectedAlbumKey(card.groupKey);
                           }}
                           role="button"
                           tabIndex={0}
-                          className="aspect-[3/4] bg-black/30 touch-manipulation pointer-events-auto cursor-pointer relative overflow-hidden rounded-none shadow-md"
+                          className="break-inside-avoid mb-2.5 sm:mb-3.5 bg-black/30 touch-manipulation pointer-events-auto cursor-pointer relative overflow-hidden rounded-none shadow-md"
                         >
                           <img
                             loading={idx < 8 ? "eager" : "lazy"}
@@ -933,7 +933,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                                 prev[coverItem.id] ? prev : { ...prev, [coverItem.id]: true }
                               )
                             }
-                            className="w-full h-full object-cover block rounded-none"
+                            className="w-full h-auto block rounded-none"
                           />
 
                           {/* Gradasi halus hanya di tepi bawah untuk keterbacaan nama */}
