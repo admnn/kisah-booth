@@ -1,5 +1,5 @@
 "use client";
-import { getGridPreviewUrl } from "@/lib/imagePreview";
+import { getGridPreviewUrl, getHdDownloadUrl } from "@/lib/imagePreview";
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
@@ -135,7 +135,7 @@ function DashboardContent() {
         const m = memories[i];
         const safeName = `${i + 1}-${m.guest_name.replace(/[^a-z0-9]/gi, "_")}`;
 
-        const photoRes = await fetch(m.original_photo_url || m.photo_url);
+        const photoRes = await fetch(getHdDownloadUrl(m));
         const photoBlob = await photoRes.blob();
         folder?.file(`${safeName}.jpg`, photoBlob);
 

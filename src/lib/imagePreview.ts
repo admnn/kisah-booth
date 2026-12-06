@@ -30,5 +30,10 @@ export function getModalPreviewUrl(item: MemoryItem): string {
 }
 
 export function getHdDownloadUrl(item: MemoryItem): string {
-  return item.original_photo_url || item.photo_url || "";
+  const raw = item.original_photo_url || item.photo_url || "";
+  // Jika URL Cloudinary mengandung transformasi tambahan sebelum /v123..., bersihkan agar 100% file asli kamera
+  if (raw.includes("res.cloudinary.com") && raw.includes("/upload/")) {
+    return raw.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/, "/upload/$1");
+  }
+  return raw;
 }

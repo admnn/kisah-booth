@@ -14,7 +14,7 @@ import {
 import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storage";
 import { db, EventData, FrameTemplate, MemoryItem, storage } from "@/lib/firebase";
 import { KisahSpaRouter } from "@/lib/spaRouter";
-import { getGridPreviewUrl, getModalPreviewUrl } from "@/lib/imagePreview";
+import { getGridPreviewUrl, getModalPreviewUrl, getHdDownloadUrl } from "@/lib/imagePreview";
 import { CircularProgressLoader } from "@/components/CircularProgressLoader";
 import PhotoboothStudio from "./PhotoboothStudio";
 import MomentCamera from "./MomentCamera";
@@ -570,20 +570,37 @@ export default function GuestExperience({ event, customFrames }: Props) {
     setActiveSlideIdx(0);
   };
 
-  const [wallDownloadPct, setWallDownloadPct] = useState<number | null>(null);
+  const [downloadPctById, setDownloadPctById] = useState<Record<string, number>>({});
+  const downloadControllersRef = useRef<Record<string, AbortController>>({});
 
-  const fetchHdBlobStream = async (url: string): Promise<Blob> => {
-    setWallDownloadPct(5);
-    const res = await fetch(url, { cache: "no-store" });
+  const cancelDownloadById = (downloadKey: string) => {
+    const ctrl = downloadControllersRef.current[downloadKey];
+    if (ctrl) {
+      ctrl.abort();
+      delete downloadControllersRef.current[downloadKey];
+    }
+    setDownloadPctById((prev) => {
+      const next = { ...prev };
+      delete next[downloadKey];
+      return next;
+    });
+  };
+
+  const fetchHdBlobStream = async (url: string, downloadKey: string): Promise<Blob> => {
+    const controller = new AbortController();
+    downloadControllersRef.current[downloadKey] = controller;
+    setDownloadPctById((prev) => ({ ...prev, [downloadKey]: 5 }));
+
+    const res = await fetch(url, { cache: "no-store", signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
     const totalHeader = res.headers.get("Content-Length");
     const totalBytes = totalHeader ? parseInt(totalHeader, 10) : 0;
 
     if (!res.body) {
-      setWallDownloadPct(85);
+      setDownloadPctById((prev) => ({ ...prev, [downloadKey]: 85 }));
       const b = await res.blob();
-      setWallDownloadPct(100);
+      setDownloadPctById((prev) => ({ ...prev, [downloadKey]: 100 }));
       return b;
     }
 
@@ -600,22 +617,25 @@ export default function GuestExperience({ event, customFrames }: Props) {
         received += value.length;
         if (totalBytes > 0) {
           const pct = Math.min(99, Math.max(8, Math.round((received / totalBytes) * 100)));
-          setWallDownloadPct(pct);
+          setDownloadPctById((prev) => ({ ...prev, [downloadKey]: pct }));
         } else {
           simPct = Math.min(94, simPct + 7);
-          setWallDownloadPct(simPct);
+          setDownloadPctById((prev) => ({ ...prev, [downloadKey]: simPct }));
         }
       }
     }
 
-    setWallDownloadPct(100);
+    setDownloadPctById((prev) => ({ ...prev, [downloadKey]: 100 }));
     return new Blob(chunks as BlobPart[], {
       type: res.headers.get("Content-Type") || "image/jpeg",
     });
   };
 
-  const downloadToDevice = async (url: string, name = guestName) => {
-    if (wallDownloadPct !== null && wallDownloadPct < 100) return;
+  const downloadToDevice = async (url: string, name = guestName, downloadKey = "result_primary") => {
+    if (downloadPctById[downloadKey] !== undefined && downloadPctById[downloadKey] < 100) {
+      cancelDownloadById(downloadKey);
+      return;
+    }
     const fileName = `${event.slug}-${name || "keepsake"}.jpg`;
     const isIOS =
       typeof navigator !== "undefined" &&
@@ -623,7 +643,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
     try {
-      const blob = await fetchHdBlobStream(url);
+      const blob = await fetchHdBlobStream(url, downloadKey);
 
       if (isIOS) {
         const file = new File([blob], fileName, { type: "image/jpeg" });
@@ -662,7 +682,14 @@ export default function GuestExperience({ event, customFrames }: Props) {
       link.click();
       document.body.removeChild(link);
     } finally {
-      setTimeout(() => setWallDownloadPct(null), 1400);
+      setTimeout(() => {
+        delete downloadControllersRef.current[downloadKey];
+        setDownloadPctById((prev) => {
+          const next = { ...prev };
+          delete next[downloadKey];
+          return next;
+        });
+      }, 1200);
     }
   };
 
@@ -830,7 +857,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                     </div>
                   )}
                 <div className="w-full max-w-6xl mx-auto">
-                  <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 gap-2.5 sm:gap-3.5 space-y-2.5 sm:space-y-3.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
                     {groupedCards.map((card, idx) => {
                       const coverItem = card.items[0];
                       const isPlaying = playingAudioId === card.groupKey;
@@ -839,20 +866,17 @@ export default function GuestExperience({ event, customFrames }: Props) {
                       return (
                         <article
                           key={card.groupKey}
-                          style={{ contentVisibility: "auto", containIntrinsicSize: "220px 280px" }}
+                          style={{ contentVisibility: "auto", containIntrinsicSize: "220px 293px" }}
                           onClick={() => {
                             setActiveSlideIdx(0);
                             setSelectedAlbumKey(card.groupKey);
                           }}
                           role="button"
                           tabIndex={0}
-                          className="break-inside-avoid mb-2.5 sm:mb-3.5 touch-manipulation pointer-events-auto cursor-pointer relative overflow-hidden rounded-none shadow-md"
+                          className="aspect-[3/4] bg-black/30 touch-manipulation pointer-events-auto cursor-pointer relative overflow-hidden rounded-none shadow-md"
                         >
-                          {!loadedWallImgIds[coverItem.id] && (
-                            <div className="w-full aspect-[3/4] bg-black/25" />
-                          )}
                           <img
-                            loading={idx < 8 ? "eager" : "lazy"}
+                            loading={idx < 10 ? "eager" : "lazy"}
                             decoding="async"
                             src={getGridPreviewUrl(coverItem)}
                             alt={card.guest_name}
@@ -866,9 +890,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                                 prev[coverItem.id] ? prev : { ...prev, [coverItem.id]: true }
                               )
                             }
-                            className={`w-full h-auto block rounded-none ${
-                              loadedWallImgIds[coverItem.id] ? "opacity-100" : "opacity-0 absolute inset-0"
-                            }`}
+                            className="w-full h-full object-cover block rounded-none"
                           />
 
                           {/* Gradasi halus hanya di tepi bawah untuk keterbacaan nama */}
@@ -1145,21 +1167,20 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   <>
                     <button
                       type="button"
-                      disabled={wallDownloadPct !== null}
-                      onClick={() => downloadToDevice(pendingPhotos[0])}
-                      className="relative w-full py-3.5 px-4 bg-white/20 backdrop-blur-md border border-white/30 text-white hover:bg-white/30 border border-white/25 text-xs font-semibold rounded-full shadow-lg cursor-pointer overflow-hidden disabled:cursor-wait"
+                      onClick={() => downloadToDevice(pendingPhotos[0], guestName, "result_primary")}
+                      className="relative w-full py-3.5 px-4 bg-white/20 border border-white/30 text-white hover:bg-white/30 text-xs font-semibold rounded-full shadow-lg cursor-pointer overflow-hidden"
                     >
-                      {wallDownloadPct !== null && (
+                      {downloadPctById["result_primary"] !== undefined && (
                         <span
-                          className="absolute inset-y-0 left-0 bg-white/20 transition-all duration-150"
-                          style={{ width: `${wallDownloadPct}%` }}
+                          className="absolute inset-y-0 left-0 bg-white/25 transition-all duration-150"
+                          style={{ width: `${downloadPctById["result_primary"]}%` }}
                         />
                       )}
                       <span className="relative z-10">
-                        {wallDownloadPct !== null
-                          ? wallDownloadPct >= 100
+                        {downloadPctById["result_primary"] !== undefined
+                          ? downloadPctById["result_primary"] >= 100
                             ? "Tersimpan • 100%"
-                            : `Mengunduh HD... ${wallDownloadPct}%`
+                            : `Mengunduh HD... ${downloadPctById["result_primary"]}% (Ketuk untuk Batal)`
                           : "Simpan ke Galeri (HD)"}
                       </span>
                     </button>
@@ -1268,9 +1289,15 @@ export default function GuestExperience({ event, customFrames }: Props) {
         const isAudioPlaying = playingAudioId === selectedAlbum.groupKey;
         const totalSlides = selectedAlbum.items.length;
 
+        const slideDownloadPct = currentSlide ? downloadPctById[currentSlide.id] : undefined;
+
         const handleDownloadSelected = async () => {
           if (!currentSlide) return;
-          if (wallDownloadPct !== null && wallDownloadPct < 100) return;
+          const slideKey = currentSlide.id;
+          if (downloadPctById[slideKey] !== undefined && downloadPctById[slideKey] < 100) {
+            cancelDownloadById(slideKey);
+            return;
+          }
           const safeName = (selectedAlbum.guest_name || "tamu")
             .trim()
             .replace(/[^a-zA-Z0-9-_]+/g, "-")
@@ -1281,9 +1308,9 @@ export default function GuestExperience({ event, customFrames }: Props) {
             (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
               (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
-          const hdTargetUrl = currentSlide.original_photo_url || currentSlide.photo_url;
+          const hdTargetUrl = getHdDownloadUrl(currentSlide);
           try {
-            const blob = await fetchHdBlobStream(hdTargetUrl);
+            const blob = await fetchHdBlobStream(hdTargetUrl, slideKey);
             if (isIOS) {
               const file = new File([blob], fileName, { type: "image/jpeg" });
               if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1316,7 +1343,14 @@ export default function GuestExperience({ event, customFrames }: Props) {
             a.click();
             document.body.removeChild(a);
           } finally {
-            setTimeout(() => setWallDownloadPct(null), 1400);
+            setTimeout(() => {
+              delete downloadControllersRef.current[slideKey];
+              setDownloadPctById((prev) => {
+                const next = { ...prev };
+                delete next[slideKey];
+                return next;
+              });
+            }, 1200);
           }
         };
 
@@ -1486,21 +1520,20 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 <div className="flex flex-col gap-2.5 pt-1">
                   <button
                     type="button"
-                    disabled={wallDownloadPct !== null}
                     onClick={handleDownloadSelected}
-                    className="relative w-full py-3.5 px-5 rounded-full bg-white text-[#1C1917] text-xs font-bold uppercase tracking-[0.16em] shadow-lg hover:bg-white/90 active:scale-[0.98] transition cursor-pointer overflow-hidden disabled:cursor-wait"
+                    className="relative w-full py-3.5 px-5 rounded-full bg-white text-[#1C1917] text-xs font-bold uppercase tracking-[0.16em] shadow-lg hover:bg-white/90 active:scale-[0.98] cursor-pointer overflow-hidden"
                   >
-                    {wallDownloadPct !== null && (
+                    {slideDownloadPct !== undefined && (
                       <span
-                        className="absolute inset-y-0 left-0 bg-white/20 transition-all duration-150"
-                        style={{ width: `${wallDownloadPct}%` }}
+                        className="absolute inset-y-0 left-0 bg-black/15 transition-all duration-150"
+                        style={{ width: `${slideDownloadPct}%` }}
                       />
                     )}
                     <span className="relative z-10">
-                      {wallDownloadPct !== null
-                        ? wallDownloadPct >= 100
+                      {slideDownloadPct !== undefined
+                        ? slideDownloadPct >= 100
                           ? "Tersimpan • 100%"
-                          : `Mengunduh HD... ${wallDownloadPct}%`
+                          : `Mengunduh HD... ${slideDownloadPct}% (Ketuk untuk Batal)`
                         : "Simpan Foto ke Galeri (HD)"}
                     </span>
                   </button>

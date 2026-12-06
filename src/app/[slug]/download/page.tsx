@@ -38,6 +38,7 @@ function EventDownloadContent() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
+  const downloadControllersRef = useRef<Record<string, AbortController>>({});
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -155,12 +156,27 @@ function EventDownloadContent() {
     return Math.min(100, Math.round(65 + imgRatio * 35));
   }, [loadingEvent, loadingMemories, initialBatch.length, loadedInitialCount]);
 
+  const cancelPhotoDownload = (photoId: string) => {
+    const ctrl = downloadControllersRef.current[photoId];
+    if (ctrl) {
+      ctrl.abort();
+      delete downloadControllersRef.current[photoId];
+    }
+    setDownloadProgress((prev) => {
+      const next = { ...prev };
+      delete next[photoId];
+      return next;
+    });
+  };
+
   const fetchHdBlobWithProgress = async (
     url: string,
     photoId: string
   ): Promise<Blob> => {
+    const controller = new AbortController();
+    downloadControllersRef.current[photoId] = controller;
     setDownloadProgress((prev) => ({ ...prev, [photoId]: 5 }));
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store", signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
     const contentLengthHeader = res.headers.get("Content-Length");
@@ -202,6 +218,7 @@ function EventDownloadContent() {
   const handleDownloadPhoto = async (item: MemoryItem, index: number, e: React.MouseEvent) => {
     e.stopPropagation();
     if (downloadProgress[item.id] !== undefined && downloadProgress[item.id] < 100) {
+      cancelPhotoDownload(item.id);
       return;
     }
 
@@ -456,7 +473,6 @@ function EventDownloadContent() {
                     <div className="mt-3.5 pt-3 border-t border-[#C6B18E]/30 flex items-center gap-2.5 ">
                       <button
                         type="button"
-                        disabled={isDownloading}
                         onClick={(e) => handleDownloadPhoto(item, idx, e)}
                         className="relative flex-1 py-3.5 px-4 rounded-full bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-wider shadow-lg hover:opacity-90 active:scale-95 transition cursor-pointer overflow-hidden disabled:cursor-wait"
                       >
@@ -470,7 +486,7 @@ function EventDownloadContent() {
                           {isDownloading
                             ? pct >= 100
                               ? "Selesai • 100%"
-                              : `Mengunduh HD... ${pct}%`
+                              : `Mengunduh HD... ${pct}% (Ketuk untuk Batal)`
                             : "Unduh Foto Ini (HD)"}
                         </span>
                       </button>
