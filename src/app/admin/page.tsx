@@ -1,4 +1,5 @@
 "use client";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 import React, { useEffect, useState } from "react";
 import {
@@ -11,7 +12,6 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, EventData, FrameTemplate, SlotBox, storage } from "@/lib/firebase";
 import { KisahSpaRouter } from "@/lib/spaRouter";
 
@@ -269,37 +269,40 @@ function FolderWatcherPanel({
         const uploadHdWithRetry = async (freshFile: File): Promise<string> => {
           const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "xdzcxylp";
           const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "kisah_hd";
-
-          let fileToUpload: File | Blob = freshFile;
-          if (freshFile.size > 9.8 * 1024 * 1024) {
-            fileToUpload = await new Promise<Blob>((res, rej) => {
-              const u = URL.createObjectURL(freshFile);
-              const im = new Image();
-              im.onload = () => {
-                const c = document.createElement("canvas");
-                c.width = im.naturalWidth;
-                c.height = im.naturalHeight;
-                c.getContext("2d")?.drawImage(im, 0, 0);
-                URL.revokeObjectURL(u);
-                c.toBlob(
-                  (b) => (b ? res(b) : rej(new Error("Gagal konversi blob HD"))),
-                  "image/jpeg",
-                  0.96
-                );
-              };
-              im.onerror = () => {
-                URL.revokeObjectURL(u);
-                rej(new Error("File besar belum siap dibaca"));
-              };
-              im.src = u;
-            });
-          }
+          const CLOUDINARY_MAX_RAW_BYTES = 10 * 1024 * 1024; // 10 MB
 
           let lastUploadErr: unknown = null;
+
+          // Jika file > 10MB, simpan 100% file mentah asli kamera ke Firebase Storage tanpa kompresi 1 byte pun
+          if (freshFile.size > CLOUDINARY_MAX_RAW_BYTES) {
+            for (let attempt = 1; attempt <= 4; attempt++) {
+              try {
+                const safeFileName = freshFile.name.replace(/[^a-zA-Z0-9._-]+/g, "_");
+                const storageRef = ref(
+                  storage,
+                  `originals/${targetEventId}/${Date.now()}_${safeFileName}`
+                );
+                const snap = await uploadBytes(storageRef, freshFile, {
+                  contentType: freshFile.type || "image/jpeg",
+                });
+                return await getDownloadURL(snap.ref);
+              } catch (err) {
+                lastUploadErr = err;
+                if (attempt < 4) {
+                  await new Promise((r) => setTimeout(r, attempt * 1000));
+                }
+              }
+            }
+            throw lastUploadErr instanceof Error
+              ? lastUploadErr
+              : new Error("Gagal upload file kamera >10MB setelah 4 percobaan");
+          }
+
+          // Jika file <= 10MB, kirim freshFile mentah 100% asli ke Cloudinary tanpa canvas re-encode
           for (let attempt = 1; attempt <= 4; attempt++) {
             try {
               const formData = new FormData();
-              formData.append("file", fileToUpload, freshFile.name);
+              formData.append("file", freshFile, freshFile.name);
               formData.append("upload_preset", uploadPreset);
               formData.append("folder", `kisah-booth/${targetEventId}/originals`);
 
