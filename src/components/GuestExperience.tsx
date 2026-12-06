@@ -970,15 +970,13 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   MULAI
                 </button>
 
-                {event.event_package === "full" && (
-                  <button
-                    type="button"
-                    onClick={() => setView("home")}
-                    className="block mx-auto text-[11px] uppercase tracking-[0.18em] underline opacity-85 pt-2 cursor-pointer"
-                  >
-                    Lihat Dinding Kenangan
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setView("home")}
+                  className="block mx-auto text-[11px] uppercase tracking-[0.18em] underline opacity-85 pt-2 cursor-pointer"
+                >
+                  Lihat Dinding Kenangan
+                </button>
               </div>
             </section>
           )}
@@ -1368,11 +1366,10 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 )}
                 <button
                   type="button"
-                  onClick={() => setView(initialLandingTab)}
-                  className="inline-flex items-center justify-center gap-1.5 text-xs opacity-90 pt-2 underline cursor-pointer"
+                  onClick={() => setView("home")}
+                  className="w-full py-3 px-4 bg-white/15 backdrop-blur-md border border-white/30 text-current text-xs font-semibold uppercase tracking-[0.16em] rounded-none shadow cursor-pointer"
                 >
-                  <IconArrowLeft className="w-3.5 h-3.5" />
-                  <span>Kembali ke Dinding Kenangan</span>
+                  Lihat Dinding Kenangan
                 </button>
               </div>
             </section>
@@ -1465,7 +1462,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
         const slideDownloadPct = currentSlide ? downloadPctById[currentSlide.id] : undefined;
 
         const handleDownloadSelected = async () => {
-          if (!currentSlide) return;
+          if (!selectedAlbum.isMine || !currentSlide) return;
           const slideKey = currentSlide.id;
           if (downloadPctById[slideKey] !== undefined && downloadPctById[slideKey] < 100) {
             cancelDownloadById(slideKey);
@@ -1616,7 +1613,14 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   <img
                     src={getModalPreviewUrl(currentSlide)}
                     alt={selectedAlbum.guest_name}
-                    className="w-full h-auto max-h-[54vh] object-contain block"
+                    draggable={false}
+                    onContextMenu={(e) => {
+                      if (!selectedAlbum.isMine) e.preventDefault();
+                    }}
+                    style={!selectedAlbum.isMine ? { WebkitTouchCallout: "none" } : undefined}
+                    className={`w-full h-auto max-h-[54vh] object-contain block select-none ${
+                      !selectedAlbum.isMine ? "pointer-events-none" : ""
+                    }`}
                   />
                 )}
 
@@ -1691,25 +1695,31 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 )}
 
                 <div className="flex flex-col gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleDownloadSelected}
-                    className="relative w-full py-3.5 px-5 rounded-full bg-white text-[#1C1917] text-xs font-bold uppercase tracking-[0.16em] shadow-lg hover:bg-white/90 active:scale-[0.98] cursor-pointer overflow-hidden"
-                  >
-                    {slideDownloadPct !== undefined && (
-                      <span
-                        className="absolute inset-y-0 left-0 bg-black/15 transition-all duration-150"
-                        style={{ width: `${slideDownloadPct}%` }}
-                      />
-                    )}
-                    <span className="relative z-10">
-                      {slideDownloadPct !== undefined
-                        ? slideDownloadPct >= 100
-                          ? "Tersimpan • 100%"
-                          : `Mengunduh HD... ${slideDownloadPct}% (Ketuk untuk Batal)`
-                        : "Simpan Foto ke Galeri (HD)"}
-                    </span>
-                  </button>
+                  {selectedAlbum.isMine ? (
+                    <button
+                      type="button"
+                      onClick={handleDownloadSelected}
+                      className="relative w-full py-3.5 px-5 rounded-full bg-white text-[#1C1917] text-xs font-bold uppercase tracking-[0.16em] shadow-lg hover:bg-white/90 active:scale-[0.98] cursor-pointer overflow-hidden"
+                    >
+                      {slideDownloadPct !== undefined && (
+                        <span
+                          className="absolute inset-y-0 left-0 bg-black/15 transition-all duration-150"
+                          style={{ width: `${slideDownloadPct}%` }}
+                        />
+                      )}
+                      <span className="relative z-10">
+                        {slideDownloadPct !== undefined
+                          ? slideDownloadPct >= 100
+                            ? "Tersimpan • 100%"
+                            : `Mengunduh HD... ${slideDownloadPct}% (Ketuk untuk Batal)`
+                          : "Simpan Foto ke Galeri (HD)"}
+                      </span>
+                    </button>
+                  ) : (
+                    <p className="text-[11px] text-white/60 text-center py-1">
+                      Hanya pemilik foto yang dapat mengunduh atau menghapus kenangan ini.
+                    </p>
+                  )}
 
                   {selectedAlbum.isMine && currentSlide && (
                     <button
