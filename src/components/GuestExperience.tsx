@@ -112,7 +112,6 @@ export default function GuestExperience({ event, customFrames }: Props) {
   const [uploadProgressPct, setUploadProgressPct] = useState<number>(0);
   const [uploadError, setUploadError] = useState<string>("");
   const [loadedWallImgIds, setLoadedWallImgIds] = useState<Record<string, boolean>>({});
-  const [visibleWallCount, setVisibleWallCount] = useState<number>(8);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [isLoadingMemories, setIsLoadingMemories] = useState<boolean>(true);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
@@ -721,8 +720,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
     };
   };
 
-  const visibleWallCards = groupedCards.slice(0, visibleWallCount);
-  const initialWallBatch = visibleWallCards.slice(0, 6);
+  const initialWallBatch = groupedCards.slice(0, 6);
   const loadedWallCount = initialWallBatch.filter((c) => loadedWallImgIds[c.items[0].id]).length;
   const wallPct =
     initialWallBatch.length === 0
@@ -833,7 +831,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   )}
                 <div className="w-full max-w-6xl mx-auto">
                   <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 gap-2.5 sm:gap-3.5 space-y-2.5 sm:space-y-3.5">
-                    {visibleWallCards.map((card, idx) => {
+                    {groupedCards.map((card, idx) => {
                       const coverItem = card.items[0];
                       const isPlaying = playingAudioId === card.groupKey;
                       const isMoment = card.memory_type === "moment";
@@ -841,7 +839,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                       return (
                         <article
                           key={card.groupKey}
-                          style={{ animationDelay: `${Math.min(idx * 25, 220)}ms` }}
+                          style={{ contentVisibility: "auto", containIntrinsicSize: "220px 280px" }}
                           onClick={() => {
                             setActiveSlideIdx(0);
                             setSelectedAlbumKey(card.groupKey);
@@ -851,7 +849,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                           className="break-inside-avoid mb-2.5 sm:mb-3.5 touch-manipulation pointer-events-auto cursor-pointer animate-enter group relative overflow-hidden rounded-none shadow-[0_10px_28px_rgba(0,0,0,0.32)] hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(0,0,0,0.48)] transition-all duration-300"
                         >
                           {!loadedWallImgIds[coverItem.id] && (
-                            <div className="w-full aspect-[3/4] bg-black/25 backdrop-blur-sm flex items-center justify-center">
+                            <div className="w-full aspect-[3/4] bg-black/35 flex items-center justify-center">
                               <CircularProgressLoader percent={70} dark={true} size="sm" />
                             </div>
                           )}
@@ -929,17 +927,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                       );
                     })}
                   </div>
-                  {visibleWallCount < groupedCards.length && (
-                    <div className="pt-5 flex justify-center">
-                      <button
-                        type="button"
-                        onClick={() => setVisibleWallCount((prev) => prev + 16)}
-                        className="px-6 py-2.5 rounded-full bg-black/60 backdrop-blur-xl border border-white/25 text-white text-xs font-semibold shadow-lg hover:bg-black/75 transition cursor-pointer"
-                      >
-                        Tampilkan Lebih Banyak ({groupedCards.length - visibleWallCount} lagi)
-                      </button>
-                    </div>
-                  )}
+                  
                 </div>
                 </div>
               )}

@@ -143,10 +143,7 @@ function EventDownloadContent() {
     return () => observer.disconnect();
   }, [filteredPhotos.length]);
 
-  const displayedPhotos = useMemo(
-    () => filteredPhotos.slice(0, visibleCount),
-    [filteredPhotos, visibleCount]
-  );
+  const displayedPhotos = filteredPhotos;
 
   const initialBatch = displayedPhotos.slice(0, 4);
   const loadedInitialCount = initialBatch.filter((item) => loadedImgIds[item.id]).length;
@@ -399,7 +396,8 @@ function EventDownloadContent() {
                   onClick={() =>
                     setSelectedPhotoId((prev) => (prev === item.id ? null : item.id))
                   }
-                  className={`bg-white/85 backdrop-blur-xl p-3.5 sm:p-4 rounded-[28px] border transition-colors duration-200 cursor-pointer overflow-hidden gpu-layer ${
+                  style={{ contentVisibility: "auto", containIntrinsicSize: "320px 420px" }}
+                  className={`bg-white/95 p-3.5 sm:p-4 rounded-[28px] border transition-colors duration-150 cursor-pointer overflow-hidden ${
                     isSelected
                       ? "border-[#1C1917] ring-2 ring-[#1C1917]/20 shadow-[0_22px_55px_rgba(0,0,0,0.16)]"
                       : "border-[#C6B18E]/45 shadow-[0_12px_30px_rgba(0,0,0,0.08)] hover:border-[#1C1917]/40"
