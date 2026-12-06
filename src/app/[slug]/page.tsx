@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { db, EventData, FrameTemplate } from "@/lib/firebase";
 import GuestExperience from "@/components/GuestExperience";
-import { IconArrowRight } from "@/components/LuxuryIcons";
 
 export default function EventSlugPage() {
   return (
@@ -29,13 +28,12 @@ function EventSlugContent() {
   const [customFrames, setCustomFrames] = useState<FrameTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
-  const [enteredWall, setEnteredWall] = useState(false);
+  const [entryTarget, setEntryTarget] = useState<"none" | "booth" | "wall">("none");
 
   useEffect(() => {
     if (!slug) return;
     let unsubFrames: (() => void) | null = null;
 
-    // Baca cache lokal agar halaman langsung muncul instan (0ms)
     try {
       const cachedEv = sessionStorage.getItem(`kisah_event_${slug}`);
       const cachedFrames = sessionStorage.getItem(`kisah_frames_${slug}`);
@@ -90,10 +88,8 @@ function EventSlugContent() {
     };
   }, [slug]);
 
-  const handleEnterFullScreenWall = () => {
-    // Langsung buka Dinding Kenangan tanpa menunggu Fullscreen API agar tidak pernah macet
-    setEnteredWall(true);
-
+  const handleEnterExperience = (target: "booth" | "wall") => {
+    setEntryTarget(target);
     try {
       const docEl = document.documentElement as HTMLElement & {
         webkitRequestFullscreen?: () => Promise<void>;
@@ -108,9 +104,7 @@ function EventSlugContent() {
           Promise.resolve(docEl.msRequestFullscreen()).catch(() => {});
         }
       }
-    } catch {
-      // Abaikan jika browser/in-app browser tidak mendukung Fullscreen API
-    }
+    } catch {}
 
     setTimeout(() => {
       window.scrollTo({ top: 1, behavior: "smooth" });
@@ -141,8 +135,18 @@ function EventSlugContent() {
     );
   }
 
-  if (enteredWall) {
-    return <GuestExperience event={event} customFrames={customFrames} />;
+  if (event.event_package === "monitoring_live") {
+    return <GuestExperience event={event} customFrames={customFrames} initialEntry="wall" />;
+  }
+
+  if (entryTarget !== "none") {
+    return (
+      <GuestExperience
+        event={event}
+        customFrames={customFrames}
+        initialEntry={entryTarget}
+      />
+    );
   }
 
   const hasBgPhoto = Boolean(event.bg_photo_url);
@@ -177,39 +181,52 @@ function EventSlugContent() {
       </header>
 
       <section
-        className={`relative z-10 text-center max-w-lg w-full mx-auto space-y-4 px-4 animate-enter ${
+        className={`relative z-10 text-center max-w-lg w-full mx-auto space-y-5 px-4 animate-enter ${
           hasBgPhoto
             ? "text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)]"
             : "text-[#1C1917]"
         }`}
       >
         <p className="text-[10px] sm:text-xs uppercase tracking-[0.32em]">
-          The Wedding Celebration of
+          {event.welcome_title || "WELCOME TO OUR WEDDING"}
         </p>
         <h1 className="text-4xl sm:text-6xl font-semibold tracking-tight leading-tight break-words">
           {event.couple_name}
         </h1>
         <div
-          className={`w-14 h-px mx-auto ${
+          className={`w-16 h-px mx-auto ${
             hasBgPhoto ? "bg-white/75 shadow" : "bg-[#B59A72]/70"
           }`}
         />
         <p className="text-xs sm:text-sm max-w-sm mx-auto leading-relaxed break-words">
-          Bagikan kebahagiaan, abadikan momen terbaik Anda, dan tempelkan kenangan di dinding digital kami.
+          {event.welcome_subtitle ||
+            "Abadikan momen spesial Anda di photobooth dan tinggalkan pesan terbaik untuk kedua mempelai."}
         </p>
 
-        <div className="pt-3 flex justify-center">
+        {/* DUA TOMBOL UTAMA: PHOTOBOOTH & DINDING KENANGAN */}
+        <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-sm mx-auto drop-shadow-none">
           <button
             type="button"
-            onClick={handleEnterFullScreenWall}
-            className={`group inline-flex items-center justify-center gap-3 px-7 py-3.5 sm:px-8 sm:py-4 rounded-full text-xs sm:text-sm font-semibold tracking-wider uppercase shadow-[0_20px_50px_rgba(0,0,0,0.35)] transition-transform duration-200 cursor-pointer active:scale-95 hover:-translate-y-0.5 max-w-full drop-shadow-none ${
+            onClick={() => handleEnterExperience("booth")}
+            className={`w-full sm:flex-1 py-4 px-6 rounded-none text-xs font-bold tracking-[0.2em] uppercase shadow-[0_16px_40px_rgba(0,0,0,0.35)] transition-transform duration-200 cursor-pointer active:scale-95 ${
               hasBgPhoto
-                ? "bg-[#FAF8F4] text-[#1C1917] hover:bg-white"
+                ? "bg-white text-[#1C1917] hover:bg-white/95"
                 : "bg-[#1C1917] text-[#FAF8F4] hover:opacity-90"
             }`}
           >
-            <span className="truncate">Buka Dinding Kenangan</span>
-            <IconArrowRight className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1" />
+            Mulai Photobooth
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleEnterExperience("wall")}
+            className={`w-full sm:flex-1 py-4 px-6 rounded-none text-xs font-semibold tracking-[0.18em] uppercase border backdrop-blur-md shadow-lg transition-transform duration-200 cursor-pointer active:scale-95 ${
+              hasBgPhoto
+                ? "bg-black/35 text-white border-white/60 hover:bg-black/50"
+                : "bg-white/70 text-[#1C1917] border-[#1C1917]/35 hover:bg-white"
+            }`}
+          >
+            Dinding Kenangan
           </button>
         </div>
       </section>

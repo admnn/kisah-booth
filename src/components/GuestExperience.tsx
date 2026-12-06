@@ -58,10 +58,18 @@ const CLUSTER_TILTS = [
   "rotate-[2.4deg] -translate-y-1",
 ];
 
-export default function GuestExperience({ event, customFrames }: Props) {
+export default function GuestExperience({
+  event,
+  customFrames,
+  initialEntry,
+}: Props & { initialEntry?: "booth" | "wall" }) {
   type GuestTabView = "welcome" | "home" | "identity" | "frame-booth" | "moment-cam" | "voice" | "printing" | "result" | "gallery";
   const initialLandingTab: GuestTabView =
-    event.event_package === "monitoring_live" ? "home" : "welcome";
+    initialEntry === "booth"
+      ? "identity"
+      : initialEntry === "wall" || event.event_package === "monitoring_live"
+      ? "home"
+      : "welcome";
   const guestRouter = React.useMemo(
     () => new KisahSpaRouter<GuestTabView>(initialLandingTab, `kisah_guest_${event.id}`),
     [event.id, initialLandingTab]
@@ -100,7 +108,9 @@ export default function GuestExperience({ event, customFrames }: Props) {
       });
     });
   }, [event.id, event.expires_at]);
-  const [activeMode, setActiveMode] = useState<"frame" | "moment">("frame");
+  const [activeMode, setActiveMode] = useState<"frame" | "moment">(
+    event.welcome_mode === "moment" ? "moment" : "frame"
+  );
   const [isInAppBrowser, setIsInAppBrowser] = useState(false);
 
   const [pendingPhotos, setPendingPhotos] = useState<string[]>([]);
@@ -174,7 +184,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
       const saved = JSON.parse(localStorage.getItem(`owned_${event.id}`) || "[]");
       setOwnedIds(Array.isArray(saved) ? saved : []);
       const savedName = localStorage.getItem("kisah_guest_name") || "";
-      if (savedName) setGuestName(savedName);
+      if (savedName) setGuestName("");
 
       let token = localStorage.getItem("kisah_guest_token") || "";
       if (!token) {
@@ -350,6 +360,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
       return;
     }
     setActiveMode("frame");
+    setGuestName("");
     setWishNote("");
     setAudioDataUrl("");
     setView("identity");
@@ -361,6 +372,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
       return;
     }
     setActiveMode("moment");
+    setGuestName("");
     setWishNote("");
     setAudioDataUrl("");
     setView("identity");
@@ -955,7 +967,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 <div className="w-24 h-px bg-current opacity-40 mx-auto" />
               </div>
 
-              <div className="w-full max-w-xs space-y-3 pt-2">
+              <div className="w-full max-w-sm flex flex-col sm:flex-row gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -965,17 +977,17 @@ export default function GuestExperience({ event, customFrames }: Props) {
                       handleOpenFrameBooth();
                     }
                   }}
-                  className="w-full py-4 px-8 bg-white text-[#1C1917] text-xs sm:text-sm font-bold uppercase tracking-[0.26em] rounded-none shadow-[0_16px_40px_rgba(0,0,0,0.35)] hover:bg-white/95 active:scale-[0.98] transition cursor-pointer"
+                  className="w-full sm:flex-1 py-4 px-6 bg-white text-[#1C1917] text-xs font-bold uppercase tracking-[0.2em] rounded-none shadow-[0_16px_40px_rgba(0,0,0,0.35)] hover:bg-white/95 active:scale-[0.98] transition cursor-pointer"
                 >
-                  MULAI
+                  Mulai Photobooth
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setView("home")}
-                  className="block mx-auto text-[11px] uppercase tracking-[0.18em] underline opacity-85 pt-2 cursor-pointer"
+                  className="w-full sm:flex-1 py-4 px-6 bg-black/35 backdrop-blur-md border border-white/60 text-white text-xs font-semibold uppercase tracking-[0.18em] rounded-none shadow-lg hover:bg-black/50 active:scale-[0.98] transition cursor-pointer"
                 >
-                  Lihat Dinding Kenangan
+                  Dinding Kenangan
                 </button>
               </div>
             </section>
