@@ -134,3 +134,15 @@ img {
 img {
   content-visibility: auto;
 }
+
+
+@keyframes printSlideOut {
+  0% {
+    transform: translateY(-88%);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+}

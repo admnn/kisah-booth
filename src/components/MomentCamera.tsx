@@ -1,12 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import {
-  IconCamera,
-  IconFlipCamera,
-  IconArrowLeft,
-  IconArrowRight,
-} from "./LuxuryIcons";
+import { IconFlipCamera, IconArrowLeft, IconArrowRight } from "./LuxuryIcons";
 
 interface MomentCameraProps {
   maxAllowed: number;
@@ -20,49 +15,23 @@ export default function MomentCamera({
   onCancel,
 }: MomentCameraProps) {
   const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
-  const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [photos, setPhotos] = useState<string[]>([]);
   const [isFlashing, setIsFlashing] = useState(false);
   const [cameraError, setCameraError] = useState<string>("");
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const hwZoomSupportedRef = useRef<boolean>(false);
 
   const stopCamera = () => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
-    hwZoomSupportedRef.current = false;
-  };
-
-  const applyZoom = async (targetZoom: number) => {
-    const clamped = Math.min(2.5, Math.max(1, Number(targetZoom.toFixed(1))));
-    setZoomLevel(clamped);
-
-    const track = streamRef.current?.getVideoTracks()[0];
-    if (track && hwZoomSupportedRef.current) {
-      try {
-        const caps = track.getCapabilities() as MediaTrackCapabilities & {
-          zoom?: { min: number; max: number };
-        };
-        if (caps.zoom) {
-          const hwVal = Math.min(caps.zoom.max, Math.max(caps.zoom.min, clamped));
-          await track.applyConstraints({
-            advanced: [{ zoom: hwVal } as MediaTrackConstraintSet],
-          });
-        }
-      } catch {
-        // fallback ke digital zoom
-      }
-    }
   };
 
   const startCamera = async (mode: "user" | "environment" = facingMode) => {
     stopCamera();
     setCameraError("");
-    setZoomLevel(1);
     try {
       let stream: MediaStream;
       try {
@@ -87,7 +56,6 @@ export default function MomentCamera({
         const caps = track.getCapabilities() as MediaTrackCapabilities & {
           zoom?: { min: number; max: number };
         };
-        hwZoomSupportedRef.current = Boolean(caps.zoom);
         if (caps.zoom) {
           try {
             await track.applyConstraints({
@@ -122,17 +90,21 @@ export default function MomentCamera({
 
     const vw = video.videoWidth || 1280;
     const vh = video.videoHeight || 720;
+    const targetRatio = 3 / 4;
+    const videoRatio = vw / vh;
 
-    const effectiveDigitalZoom = hwZoomSupportedRef.current ? 1 : zoomLevel;
-    const sWidth = vw / effectiveDigitalZoom;
-    const sHeight = vh / effectiveDigitalZoom;
+    let sWidth = vw;
+    let sHeight = vh;
+    if (videoRatio > targetRatio) {
+      sWidth = vh * targetRatio;
+    } else {
+      sHeight = vw / targetRatio;
+    }
     const sx = (vw - sWidth) / 2;
     const sy = (vh - sHeight) / 2;
 
-    const maxDim = 1280;
-    const scale = Math.max(sWidth, sHeight) > maxDim ? maxDim / Math.max(sWidth, sHeight) : 1;
-    const outW = Math.round(sWidth * scale);
-    const outH = Math.round(sHeight * scale);
+    const outW = 1080;
+    const outH = 1440;
 
     const canvas = document.createElement("canvas");
     canvas.width = outW;
@@ -149,8 +121,7 @@ export default function MomentCamera({
     setIsFlashing(true);
     setTimeout(() => setIsFlashing(false), 160);
 
-    const dataUrl = canvas.toDataURL("image/jpeg", 1.0);
-    setPhotos((prev) => [...prev, dataUrl]);
+    setPhotos((prev) => [...prev, canvas.toDataURL("image/jpeg", 0.96)]);
   };
 
   const removePhoto = (index: number) => {
@@ -164,151 +135,112 @@ export default function MomentCamera({
   };
 
   const isFull = photos.length >= maxAllowed;
-  const visualScale = hwZoomSupportedRef.current ? 1 : zoomLevel;
 
   return (
-    <div className="space-y-3 animate-enter max-w-md w-full mx-auto">
-      <div className="relative w-full h-[76vh] min-h-[480px] max-h-[700px] overflow-hidden rounded-[32px] bg-[#121110] border border-white/45 shadow-2xl">
-        {/* KAMERA LIVE FULL MENGISI SELURUH ROUNDED */}
-        {cameraError ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-white space-y-3 z-10">
-            <p className="text-xs leading-relaxed break-words">{cameraError}</p>
-            <button
-              type="button"
-              onClick={() => startCamera(facingMode)}
-              className="px-5 py-2.5 bg-white text-black rounded-full text-xs font-medium cursor-pointer"
-            >
-              Aktifkan Kamera
-            </button>
-          </div>
-        ) : (
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            style={{
-              transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${visualScale})`,
-            }}
-            className="absolute inset-0 w-full h-full object-cover transition-transform duration-200"
-          />
-        )}
+    <div className="fixed inset-0 z-50 bg-black text-white flex flex-col justify-between pt-4 pb-6 px-3 sm:px-6 select-none overflow-hidden">
+      {/* Header Atas */}
+      <div className="flex items-center justify-between gap-2 max-w-md w-full mx-auto shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            stopCamera();
+            onCancel();
+          }}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 text-white text-[11px] border border-white/20 cursor-pointer"
+        >
+          <IconArrowLeft className="w-3.5 h-3.5" />
+          <span>Kembali</span>
+        </button>
 
-        {/* BARIS ATAS MENGAMBANG CLEAN DI ATAS KAMERA LIVE */}
-        <div className="absolute top-3.5 left-3.5 right-3.5 z-20 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              stopCamera();
-              onCancel();
-            }}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[10px] tracking-wider uppercase border border-white/30 active:scale-95 transition shrink-0 cursor-pointer"
-          >
-            <IconArrowLeft className="w-3 h-3" />
-            <span>Kembali</span>
-          </button>
+        <span className="text-xs font-semibold tracking-wider uppercase">
+          Moment Album • {photos.length}/{maxAllowed} Foto
+        </span>
 
-          <span className="px-3.5 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[10px] tracking-widest uppercase font-medium border border-white/25 truncate">
-            {photos.length}/{maxAllowed} Foto
-          </span>
-
-          <button
-            type="button"
-            onClick={() =>
-              setFacingMode((m) => (m === "user" ? "environment" : "user"))
-            }
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[10px] tracking-wider uppercase border border-white/30 active:scale-95 transition shrink-0 cursor-pointer"
-          >
-            <IconFlipCamera className="w-3 h-3" />
-            <span>Balik</span>
-          </button>
-        </div>
-
-        {/* BARIS BAWAH CLEAN: [Zoom] --- [Shutter] --- [Lanjut] */}
-        <div className="absolute bottom-4 left-3.5 right-3.5 z-20 flex items-center justify-between px-2">
-          {/* Kontrol Zoom Ringkas */}
-          <div className="flex items-center gap-1 px-2 py-1.5 rounded-full bg-black/35 backdrop-blur-md border border-white/30 shrink-0">
-            <button
-              type="button"
-              disabled={zoomLevel <= 1}
-              onClick={() => applyZoom(zoomLevel - 0.2)}
-              className="w-5 h-5 rounded-full bg-white/20 text-white text-xs font-bold flex items-center justify-center disabled:opacity-35 cursor-pointer"
-              aria-label="Zoom Out"
-            >
-              −
-            </button>
-            <button
-              type="button"
-              onClick={() => applyZoom(1)}
-              className="px-1 text-[10px] font-semibold text-white tracking-tight cursor-pointer"
-              title="Reset Zoom 1.0x"
-            >
-              {zoomLevel.toFixed(1)}x
-            </button>
-            <button
-              type="button"
-              disabled={zoomLevel >= 2.5}
-              onClick={() => applyZoom(zoomLevel + 0.2)}
-              className="w-5 h-5 rounded-full bg-white/20 text-white text-xs font-bold flex items-center justify-center disabled:opacity-35 cursor-pointer"
-              aria-label="Zoom In"
-            >
-              +
-            </button>
-          </div>
-
-          {/* Tombol Shutter Utama */}
-          <button
-            type="button"
-            disabled={isFull || Boolean(cameraError)}
-            onClick={handleCapture}
-            aria-label="Jepret Momen"
-            className="group relative w-16 h-16 rounded-full bg-white/95 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.45)] active:scale-90 transition disabled:opacity-40 cursor-pointer shrink-0"
-          >
-            <span className="w-full h-full rounded-full border-2 border-[#1C1917] flex items-center justify-center bg-white group-hover:bg-[#FAF8F4]">
-              <IconCamera className="w-6 h-6 text-[#1C1917]" />
-            </span>
-          </button>
-
-          {/* Tombol Lanjut (atau spacer seimbang agar shutter tetap di tengah) */}
-          {photos.length > 0 ? (
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-[#1C1917] text-[#FAF8F4] text-[10px] font-semibold tracking-wider uppercase border border-white/35 shadow-lg active:scale-95 transition shrink-0 cursor-pointer"
-            >
-              <span>Lanjut</span>
-              <IconArrowRight className="w-3 h-3" />
-            </button>
-          ) : (
-            <div className="w-[76px]" />
-          )}
-        </div>
-
-        {isFlashing && <div className="absolute inset-0 z-40 bg-white" />}
+        <div className="w-16" />
       </div>
 
-      {/* Strip Thumbnail Foto Tersimpan */}
-      {photos.length > 0 && (
-        <div className="bg-black/45 backdrop-blur-xl px-3.5 py-2.5 rounded-[24px] border border-white/40 shadow-lg flex items-center gap-2 overflow-x-auto">
-          {photos.map((url, i) => (
-            <div key={i} className="relative shrink-0 w-12 aspect-[3/4]">
-              <img
-                src={url}
-                alt={`Shot ${i + 1}`}
-                className="w-full h-full object-cover rounded-none border border-white/40"
-              />
+      {/* Kotak Preview Kamera Lebar Penuh */}
+      <div className="flex-1 flex flex-col items-center justify-center w-full max-w-md mx-auto my-2 min-h-0">
+        <div className="relative w-full aspect-[3/4] max-h-[56vh] bg-[#0B0B0B] overflow-hidden border border-white/20 shadow-2xl">
+          {cameraError ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-3">
+              <p className="text-xs text-white/85">{cameraError}</p>
               <button
                 type="button"
-                onClick={() => removePhoto(i)}
-                aria-label="Hapus foto"
-                className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#7F2933] text-white text-[9px] flex items-center justify-center shadow cursor-pointer"
+                onClick={() => startCamera(facingMode)}
+                className="px-4 py-2 bg-white text-black rounded-full text-xs font-semibold cursor-pointer"
+              >
+                Aktifkan Kamera
+              </button>
+            </div>
+          ) : (
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              style={{
+                transform: facingMode === "user" ? "scaleX(-1)" : "none",
+              }}
+              className="w-full h-full object-cover block"
+            />
+          )}
+
+          {isFlashing && <div className="absolute inset-0 z-40 bg-white" />}
+        </div>
+      </div>
+
+      {/* Strip Thumbnail + Tombol Shutter & Lanjut */}
+      <div className="max-w-md w-full mx-auto space-y-4 shrink-0">
+        <div className="flex items-center justify-center gap-2 min-h-[52px]">
+          {photos.map((url, idx) => (
+            <div key={idx} className="relative w-12 h-14 border border-white/40 overflow-visible">
+              <img src={url} alt={`Moment ${idx + 1}`} className="w-full h-full object-cover block" />
+              <button
+                type="button"
+                onClick={() => removePhoto(idx)}
+                className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-white text-black text-xs font-bold flex items-center justify-center shadow cursor-pointer"
               >
                 ×
               </button>
             </div>
           ))}
         </div>
-      )}
+
+        <div className="flex items-center justify-between px-4">
+          <button
+            type="button"
+            onClick={() => setFacingMode((m) => (m === "user" ? "environment" : "user"))}
+            aria-label="Balik Kamera"
+            className="w-11 h-11 rounded-full bg-white/15 border border-white/25 flex items-center justify-center text-white active:scale-90 transition cursor-pointer"
+          >
+            <IconFlipCamera className="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
+            disabled={isFull || Boolean(cameraError)}
+            onClick={handleCapture}
+            aria-label="Jepret Momen"
+            className="w-[72px] h-[72px] rounded-full border-[3px] border-white p-1 flex items-center justify-center active:scale-90 transition disabled:opacity-40 cursor-pointer"
+          >
+            <span className="w-full h-full rounded-full bg-white block" />
+          </button>
+
+          {photos.length > 0 ? (
+            <button
+              type="button"
+              onClick={handleFinish}
+              className="inline-flex items-center gap-1 px-4 py-2.5 rounded-full bg-white text-[#1C1917] text-xs font-semibold shadow cursor-pointer"
+            >
+              <span>Lanjut</span>
+              <IconArrowRight className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <div className="w-16" />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
