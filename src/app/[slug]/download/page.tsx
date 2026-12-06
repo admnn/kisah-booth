@@ -355,7 +355,7 @@ function EventDownloadContent() {
 
         {/* LINGKARAN BERPUTAR DENGAN ANGKA PERSENTASE DI TENGAH */}
         {(loadingEvent || loadingMemories || galleryLoadPct < 100) && (
-          <div className="py-6 flex justify-center animate-enter">
+          <div className="py-6 flex justify-center ">
             <CircularProgressLoader
               percent={galleryLoadPct}
               label="Memuat Galeri..."
@@ -397,7 +397,7 @@ function EventDownloadContent() {
                     setSelectedPhotoId((prev) => (prev === item.id ? null : item.id))
                   }
                   style={{ contentVisibility: "auto", containIntrinsicSize: "320px 420px" }}
-                  className={`bg-white/95 p-3.5 sm:p-4 rounded-[28px] border transition-colors duration-150 cursor-pointer overflow-hidden ${
+                  className={`bg-white/95 p-3.5 sm:p-4 rounded-[28px] border cursor-pointer overflow-hidden ${
                     isSelected
                       ? "border-[#1C1917] ring-2 ring-[#1C1917]/20 shadow-[0_22px_55px_rgba(0,0,0,0.16)]"
                       : "border-[#C6B18E]/45 shadow-[0_12px_30px_rgba(0,0,0,0.08)] hover:border-[#1C1917]/40"
@@ -423,9 +423,7 @@ function EventDownloadContent() {
 
                   <div className="relative w-full min-h-[200px] rounded-2xl overflow-hidden bg-[#F5F2EB] flex items-center justify-center">
                     {!isImgReady && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-[#F5F2EB]">
-                        <CircularProgressLoader percent={75} dark={false} size="sm" />
-                      </div>
+                      <div className="absolute inset-0 bg-[#F5F2EB]" />
                     )}
                     <img
                       src={getGridPreviewUrl(item)}
@@ -442,7 +440,7 @@ function EventDownloadContent() {
                           prev[item.id] ? prev : { ...prev, [item.id]: true }
                         )
                       }
-                      className={`w-full h-auto max-h-[82vh] object-contain block transition-opacity duration-200 ${
+                      className={`w-full h-auto max-h-[82vh] object-contain block ${
                         isImgReady ? "opacity-100" : "opacity-0"
                       }`}
                     />
@@ -455,7 +453,7 @@ function EventDownloadContent() {
                   )}
 
                   {isSelected ? (
-                    <div className="mt-3.5 pt-3 border-t border-[#C6B18E]/30 flex items-center gap-2.5 animate-enter">
+                    <div className="mt-3.5 pt-3 border-t border-[#C6B18E]/30 flex items-center gap-2.5 ">
                       <button
                         type="button"
                         disabled={isDownloading}

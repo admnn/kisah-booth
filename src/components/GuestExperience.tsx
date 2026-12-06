@@ -799,9 +799,9 @@ export default function GuestExperience({ event, customFrames }: Props) {
           }`}
         >
           {view === "home" && (
-            <section className="relative z-20 pointer-events-auto animate-enter w-full">
+            <section className="relative z-20 pointer-events-auto  w-full">
               {isLoadingMemories ? (
-                <div className="py-10 flex justify-center animate-enter">
+                <div className="py-10 flex justify-center ">
                   <CircularProgressLoader
                     percent={55}
                     label="Memuat Dinding Kenangan..."
@@ -809,7 +809,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   />
                 </div>
               ) : groupedCards.length === 0 ? (
-                <div className="text-center py-10 px-6 bg-black/55 backdrop-blur-2xl rounded-[30px] border border-white/25 text-white shadow-xl max-w-sm mx-auto space-y-2 animate-enter">
+                <div className="text-center py-10 px-6 bg-black/55 backdrop-blur-2xl rounded-[30px] border border-white/25 text-white shadow-xl max-w-sm mx-auto space-y-2 ">
                   <p className="text-sm font-semibold text-white">
                     Dinding Kenangan Masih Kosong
                   </p>
@@ -846,12 +846,10 @@ export default function GuestExperience({ event, customFrames }: Props) {
                           }}
                           role="button"
                           tabIndex={0}
-                          className="break-inside-avoid mb-2.5 sm:mb-3.5 touch-manipulation pointer-events-auto cursor-pointer animate-enter group relative overflow-hidden rounded-none shadow-[0_10px_28px_rgba(0,0,0,0.32)] hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(0,0,0,0.48)] transition-all duration-300"
+                          className="break-inside-avoid mb-2.5 sm:mb-3.5 touch-manipulation pointer-events-auto cursor-pointer relative overflow-hidden rounded-none shadow-md"
                         >
                           {!loadedWallImgIds[coverItem.id] && (
-                            <div className="w-full aspect-[3/4] bg-black/35 flex items-center justify-center">
-                              <CircularProgressLoader percent={70} dark={true} size="sm" />
-                            </div>
+                            <div className="w-full aspect-[3/4] bg-black/25" />
                           )}
                           <img
                             loading={idx < 8 ? "eager" : "lazy"}
@@ -868,7 +866,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                                 prev[coverItem.id] ? prev : { ...prev, [coverItem.id]: true }
                               )
                             }
-                            className={`w-full h-auto block rounded-none transition-opacity duration-300 ${
+                            className={`w-full h-auto block rounded-none ${
                               loadedWallImgIds[coverItem.id] ? "opacity-100" : "opacity-0 absolute inset-0"
                             }`}
                           />
@@ -959,7 +957,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
           {/* POP-UP TANDA TANGAN TAMU */}
           {view === "voice" && (
-            <section className="space-y-5 animate-enter max-w-md w-full mx-auto bg-black/45 backdrop-blur-xl text-white p-5 sm:p-7 rounded-[32px] border border-white/40 shadow-2xl overflow-hidden">
+            <section className="space-y-5  max-w-md w-full mx-auto bg-black/45 backdrop-blur-xl text-white p-5 sm:p-7 rounded-[32px] border border-white/40 shadow-2xl overflow-hidden">
               <div className="text-center space-y-0.5 min-w-0">
                 <p className="text-[10px] uppercase tracking-[0.22em] text-white/75 truncate">
                   {activeMode === "frame"
@@ -1118,7 +1116,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
 
           {/* POP-UP HASIL TERSIMPAN */}
           {view === "result" && (
-            <section className="text-center space-y-5 animate-enter max-w-md w-full mx-auto bg-black/45 backdrop-blur-xl text-white p-5 sm:p-7 rounded-[32px] border border-white/40 shadow-2xl overflow-hidden">
+            <section className="text-center space-y-5  max-w-md w-full mx-auto bg-black/45 backdrop-blur-xl text-white p-5 sm:p-7 rounded-[32px] border border-white/40 shadow-2xl overflow-hidden">
               <div className="space-y-1 min-w-0">
                 <p className="text-[10px] uppercase tracking-[0.22em] text-white/75 truncate">
                   Tersimpan di Dinding Kenangan
@@ -1373,7 +1371,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
               setConfirmDeleteId(null);
               setSelectedAlbumKey(null);
             }}
-            className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-enter overflow-y-auto"
+            className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6  overflow-y-auto"
           >
             <div
               onClick={(e) => e.stopPropagation()}

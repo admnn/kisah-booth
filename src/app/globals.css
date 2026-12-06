@@ -109,3 +109,11 @@ img {
   will-change: transform, opacity;
   transform: translateZ(0);
 }
+
+
+/* disable-heavy-animations */
+.animate-enter {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
