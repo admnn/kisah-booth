@@ -584,9 +584,15 @@ export default function GuestExperience({ event, customFrames }: Props) {
       setView("result");
 
       if (pendingPhotos[0]) {
+        const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
         setTimeout(() => {
-          shareToSocial(pendingPhotos[0]).catch(() => {});
-        }, 350);
+          if (isIos) {
+            triggerIosSafariPngPreview(pendingPhotos[0]).catch(() => {});
+          } else {
+            shareToSocial(pendingPhotos[0]).catch(() => {});
+          }
+        }, 250);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Gagal menyimpan.";
@@ -730,21 +736,59 @@ export default function GuestExperience({ event, customFrames }: Props) {
     }
   };
 
+  const dataUrlToPngBlob = (dataUrl: string): Promise<Blob> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || img.width || 1080;
+        canvas.height = img.naturalHeight || img.height || 1350;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("Canvas tidak tersedia"));
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("Gagal membuat PNG"));
+        }, "image/png");
+      };
+      img.onerror = () => reject(new Error("Gagal memuat gambar"));
+      img.src = dataUrl;
+    });
+
+  const triggerIosSafariPngPreview = async (url: string) => {
+    try {
+      const pngBlob = await dataUrlToPngBlob(url);
+      const fileName = `wedding-memories-${event.slug}.png`;
+      const blobUrl = URL.createObjectURL(pngBlob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = fileName;
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch {
+      downloadToDevice(url);
+    }
+  };
+
   const shareToSocial = async (url: string) => {
     try {
-      const res = await fetch(url);
-      const blob = await res.blob();
-      const file = new File([blob], `${event.slug}-keepsake.jpg`, { type: "image/jpeg" });
+      const pngBlob = await dataUrlToPngBlob(url);
+      const fileName = `wedding-memories-${event.slug}.png`;
+      const file = new File([pngBlob], fileName, { type: "image/png" });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
           title: event.couple_name,
         });
       } else {
-        downloadToDevice(url);
+        await triggerIosSafariPngPreview(url);
       }
     } catch {
-      downloadToDevice(url);
+      await triggerIosSafariPngPreview(url);
     }
   };
 
