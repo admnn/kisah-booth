@@ -29,6 +29,9 @@ export interface EventData {
   retention_hours?: number | null;
   expires_at?: number | null;
   event_package?: "booth_live" | "monitoring_live" | "full";
+  welcome_title?: string;
+  welcome_subtitle?: string;
+  welcome_mode?: "booth" | "moment";
 }
 
 export interface SlotBox {

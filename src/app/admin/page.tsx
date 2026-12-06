@@ -860,6 +860,14 @@ function AdminDashboardContent() {
     loadAll();
   };
 
+  const updateEventWelcome = async (
+    ev: EventData,
+    patch: { welcome_title?: string; welcome_subtitle?: string; welcome_mode?: "booth" | "moment" }
+  ) => {
+    await updateDoc(doc(db, "events", ev.id), patch);
+    loadAll();
+  };
+
   const setFeaturedEvent = async (target: EventData) => {
     for (const ev of events) {
       await updateDoc(doc(db, "events", ev.id), {
@@ -1224,6 +1232,49 @@ function AdminDashboardContent() {
                   </button>
                 </div>
               </div>
+
+              {/* Pengaturan Layar Welcoming Photobooth */}
+              {ev.event_package !== "monitoring_live" && (
+                <div className="pt-3 border-t border-[#1E1C1A]/10 space-y-2.5 bg-[#FAF8F4]/50 p-3 rounded-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <p className="text-xs font-semibold">
+                      Tampilan Welcoming Awal Tamu (Sebelum Mulai Foto)
+                    </p>
+                    <select
+                      value={ev.welcome_mode ?? "booth"}
+                      onChange={(e) =>
+                        updateEventWelcome(ev, {
+                          welcome_mode: e.target.value as "booth" | "moment",
+                        })
+                      }
+                      className="border border-[#1E1C1A]/25 rounded-full px-3 py-1 bg-white text-[11px]"
+                    >
+                      <option value="booth">Tombol Mulai → Photobooth Frame</option>
+                      <option value="moment">Tombol Mulai → Share Moment</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      defaultValue={ev.welcome_title ?? ""}
+                      placeholder="Judul Sambutan (misal: Welcome to Our Wedding)"
+                      onBlur={(e) =>
+                        updateEventWelcome(ev, { welcome_title: e.target.value.trim() })
+                      }
+                      className="border border-[#1E1C1A]/20 rounded-lg px-3 py-1.5 bg-white text-xs"
+                    />
+                    <input
+                      type="text"
+                      defaultValue={ev.welcome_subtitle ?? ""}
+                      placeholder="Subjudul (misal: Abadikan momen terbaik Anda bersama kami)"
+                      onBlur={(e) =>
+                        updateEventWelcome(ev, { welcome_subtitle: e.target.value.trim() })
+                      }
+                      className="border border-[#1E1C1A]/20 rounded-lg px-3 py-1.5 bg-white text-xs"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Pengaturan Foto Prewedding Background */}
               <div className="pt-3 border-t border-[#1E1C1A]/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">

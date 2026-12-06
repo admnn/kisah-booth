@@ -59,12 +59,14 @@ const CLUSTER_TILTS = [
 ];
 
 export default function GuestExperience({ event, customFrames }: Props) {
-  type GuestTabView = "home" | "identity" | "frame-booth" | "moment-cam" | "voice" | "printing" | "result" | "gallery";
+  type GuestTabView = "welcome" | "home" | "identity" | "frame-booth" | "moment-cam" | "voice" | "printing" | "result" | "gallery";
+  const initialLandingTab: GuestTabView =
+    event.event_package === "monitoring_live" ? "home" : "welcome";
   const guestRouter = React.useMemo(
-    () => new KisahSpaRouter<GuestTabView>("home", `kisah_guest_${event.id}`),
-    [event.id]
+    () => new KisahSpaRouter<GuestTabView>(initialLandingTab, `kisah_guest_${event.id}`),
+    [event.id, initialLandingTab]
   );
-  const [view, setViewState] = useState<GuestTabView>("home");
+  const [view, setViewState] = useState<GuestTabView>(initialLandingTab);
   const [canGuestGoBack, setCanGuestGoBack] = useState(false);
 
   const setView = React.useCallback(
@@ -884,7 +886,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
         )}
 
         <header className="relative text-center space-y-0.5 shrink-0 px-2">
-          {canGuestGoBack && view !== "home" && (
+          {canGuestGoBack && view !== initialLandingTab && (
             <button
               type="button"
               onClick={() => guestRouter.back()}
@@ -905,7 +907,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
             {event.event_date} — {event.venue}
           </p>
           <h1
-            onClick={() => setView("home")}
+            onClick={() => setView(initialLandingTab)}
             className={`text-2xl sm:text-4xl font-semibold tracking-tight cursor-pointer hover:opacity-80 transition truncate ${
               isDarkBg
                 ? "text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]"
@@ -926,6 +928,61 @@ export default function GuestExperience({ event, customFrames }: Props) {
             isWallHome ? "justify-start pt-4 pb-8" : "my-auto py-5"
           }`}
         >
+          {/* LAYAR WELCOMING EVENT DENGAN TOMBOL MULAI */}
+          {view === "welcome" && (
+            <section className="flex flex-col items-center justify-center min-h-[68dvh] max-w-md w-full mx-auto px-4 text-center space-y-7 animate-enter">
+              <div className="space-y-3">
+                <div className="w-16 h-px bg-current opacity-50 mx-auto" />
+                <h2
+                  className={`text-2xl sm:text-3xl font-semibold tracking-[0.12em] uppercase leading-snug ${
+                    isDarkBg
+                      ? "text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
+                      : "text-[#1C1917] drop-shadow-[0_1px_6px_rgba(255,255,255,0.95)]"
+                  }`}
+                >
+                  {event.welcome_title || "WELCOME TO OUR WEDDING"}
+                </h2>
+                <p
+                  className={`text-xs sm:text-sm leading-relaxed max-w-xs mx-auto ${
+                    isDarkBg
+                      ? "text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]"
+                      : "text-[#1C1917]/85 drop-shadow-[0_1px_4px_rgba(255,255,255,0.95)]"
+                  }`}
+                >
+                  {event.welcome_subtitle ||
+                    "Abadikan momen spesial Anda dan tinggalkan pesan terbaik untuk kedua mempelai."}
+                </p>
+                <div className="w-24 h-px bg-current opacity-40 mx-auto" />
+              </div>
+
+              <div className="w-full max-w-xs space-y-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (event.welcome_mode === "moment") {
+                      handleOpenMomentCam();
+                    } else {
+                      handleOpenFrameBooth();
+                    }
+                  }}
+                  className="w-full py-4 px-8 bg-white text-[#1C1917] text-xs sm:text-sm font-bold uppercase tracking-[0.26em] rounded-none shadow-[0_16px_40px_rgba(0,0,0,0.35)] hover:bg-white/95 active:scale-[0.98] transition cursor-pointer"
+                >
+                  MULAI
+                </button>
+
+                {event.event_package === "full" && (
+                  <button
+                    type="button"
+                    onClick={() => setView("home")}
+                    className="block mx-auto text-[11px] uppercase tracking-[0.18em] underline opacity-85 pt-2 cursor-pointer"
+                  >
+                    Lihat Dinding Kenangan
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+
           {view === "home" && (
             <section className="relative z-20 pointer-events-auto  w-full">
               {isLoadingMemories ? (
@@ -1241,13 +1298,13 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   <div className="w-full h-2 rounded-full bg-black border-b border-white/15" />
                 </div>
 
-                {/* Foto Keluar Meluncur Perlahan dari Celah Printer */}
-                <div className="relative z-10 -mt-3 overflow-hidden pt-2 pb-4 px-3">
+                {/* Foto Asli Keluar Meluncur Perlahan dari Celah Printer Tanpa Bingkai Tambahan */}
+                <div className="relative z-10 -mt-2 overflow-hidden">
                   {pendingPhotos[0] && (
                     <img
                       src={pendingPhotos[0]}
                       alt="Mencetak momen"
-                      className="w-44 max-h-72 object-contain rounded-none shadow-[0_20px_45px_rgba(0,0,0,0.55)] animate-[printSlideOut_2s_ease-out_forwards]"
+                      className="w-48 max-h-80 object-contain rounded-none block mx-auto animate-[printSlideOut_2s_ease-out_forwards]"
                     />
                   )}
                 </div>
@@ -1311,7 +1368,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
                 )}
                 <button
                   type="button"
-                  onClick={() => setView("home")}
+                  onClick={() => setView(initialLandingTab)}
                   className="inline-flex items-center justify-center gap-1.5 text-xs opacity-90 pt-2 underline cursor-pointer"
                 >
                   <IconArrowLeft className="w-3.5 h-3.5" />
