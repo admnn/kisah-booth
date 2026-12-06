@@ -15,6 +15,7 @@ import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storag
 import { db, EventData, FrameTemplate, MemoryItem, storage } from "@/lib/firebase";
 import { KisahSpaRouter } from "@/lib/spaRouter";
 import { getGridPreviewUrl, getModalPreviewUrl } from "@/lib/imagePreview";
+import { CircularProgressLoader } from "@/components/CircularProgressLoader";
 import PhotoboothStudio from "./PhotoboothStudio";
 import MomentCamera from "./MomentCamera";
 import {
@@ -111,6 +112,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
   const [uploadProgressPct, setUploadProgressPct] = useState<number>(0);
   const [uploadError, setUploadError] = useState<string>("");
   const [loadedWallImgIds, setLoadedWallImgIds] = useState<Record<string, boolean>>({});
+  const [visibleWallCount, setVisibleWallCount] = useState<number>(12);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [isLoadingMemories, setIsLoadingMemories] = useState<boolean>(true);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
@@ -186,6 +188,17 @@ export default function GuestExperience({ event, customFrames }: Props) {
       where("is_visible", "==", true)
     );
 
+    try {
+      const cachedWall = sessionStorage.getItem(`kisah_wall_${event.id}`);
+      if (cachedWall) {
+        const parsed = JSON.parse(cachedWall);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMemories(parsed);
+          setIsLoadingMemories(false);
+        }
+      }
+    } catch {}
+
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const items: MemoryItem[] = snapshot.docs.map((d) => ({
         id: d.id,
@@ -193,7 +206,10 @@ export default function GuestExperience({ event, customFrames }: Props) {
       }));
       items.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
       setMemories(items);
-        setIsLoadingMemories(false);
+      setIsLoadingMemories(false);
+      try {
+        sessionStorage.setItem(`kisah_wall_${event.id}`, JSON.stringify(items.slice(0, 60)));
+      } catch {}
     });
 
     return () => unsubscribe();
@@ -705,12 +721,13 @@ export default function GuestExperience({ event, customFrames }: Props) {
     };
   };
 
-  const initialWallBatch = groupedCards.slice(0, 8);
+  const visibleWallCards = groupedCards.slice(0, visibleWallCount);
+  const initialWallBatch = visibleWallCards.slice(0, 6);
   const loadedWallCount = initialWallBatch.filter((c) => loadedWallImgIds[c.items[0].id]).length;
   const wallPct =
     initialWallBatch.length === 0
       ? 100
-      : Math.min(100, Math.round(45 + (loadedWallCount / initialWallBatch.length) * 55));
+      : Math.min(100, Math.round(50 + (loadedWallCount / initialWallBatch.length) * 50));
 
   const isWallHome = view === "home";
 
@@ -786,17 +803,12 @@ export default function GuestExperience({ event, customFrames }: Props) {
           {view === "home" && (
             <section className="relative z-20 pointer-events-auto animate-enter w-full">
               {isLoadingMemories ? (
-                <div className="w-full max-w-xs mx-auto bg-black/55 backdrop-blur-2xl border border-white/25 text-white rounded-3xl p-6 text-center space-y-3 shadow-2xl animate-enter">
-                  <div className="w-7 h-7 mx-auto rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between text-[11px] font-semibold">
-                      <span>Memuat Dinding Kenangan...</span>
-                      <span>72%</span>
-                    </div>
-                    <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
-                      <div className="h-full w-3/4 bg-white rounded-full animate-pulse" />
-                    </div>
-                  </div>
+                <div className="py-10 flex justify-center animate-enter">
+                  <CircularProgressLoader
+                    percent={55}
+                    label="Memuat Dinding Kenangan..."
+                    dark={isDarkBg}
+                  />
                 </div>
               ) : groupedCards.length === 0 ? (
                 <div className="text-center py-10 px-6 bg-black/55 backdrop-blur-2xl rounded-[30px] border border-white/25 text-white shadow-xl max-w-sm mx-auto space-y-2 animate-enter">
@@ -808,24 +820,20 @@ export default function GuestExperience({ event, customFrames }: Props) {
                   </p>
                 </div>
               ) : (
-                <div className="w-full max-w-6xl mx-auto space-y-3">
+                <div className="w-full max-w-6xl mx-auto space-y-4">
                   {wallPct < 100 && (
-                    <div className="max-w-xs mx-auto bg-black/55 backdrop-blur-xl border border-white/25 text-white px-4 py-2.5 rounded-2xl shadow-lg space-y-1.5">
-                      <div className="flex justify-between text-[11px] font-semibold">
-                        <span>Memuat Foto...</span>
-                        <span>{wallPct}%</span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
-                        <div
-                          className="h-full bg-white rounded-full transition-all duration-300"
-                          style={{ width: `${wallPct}%` }}
-                        />
-                      </div>
+                    <div className="py-2 flex justify-center">
+                      <CircularProgressLoader
+                        percent={wallPct}
+                        label="Memuat Foto..."
+                        dark={isDarkBg}
+                        size="sm"
+                      />
                     </div>
                   )}
                 <div className="w-full max-w-6xl mx-auto">
                   <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 gap-2.5 sm:gap-3.5 space-y-2.5 sm:space-y-3.5">
-                    {groupedCards.map((card, idx) => {
+                    {visibleWallCards.map((card, idx) => {
                       const coverItem = card.items[0];
                       const isPlaying = playingAudioId === card.groupKey;
                       const isMoment = card.memory_type === "moment";
@@ -843,8 +851,8 @@ export default function GuestExperience({ event, customFrames }: Props) {
                           className="break-inside-avoid mb-2.5 sm:mb-3.5 touch-manipulation pointer-events-auto cursor-pointer animate-enter group relative overflow-hidden rounded-none shadow-[0_10px_28px_rgba(0,0,0,0.32)] hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(0,0,0,0.48)] transition-all duration-300"
                         >
                           {!loadedWallImgIds[coverItem.id] && (
-                            <div className="w-full aspect-[3/4] bg-black/30 backdrop-blur-md flex items-center justify-center animate-pulse">
-                              <div className="w-5 h-5 rounded-full border-2 border-white/35 border-t-white animate-spin" />
+                            <div className="w-full aspect-[3/4] bg-black/25 backdrop-blur-sm flex items-center justify-center">
+                              <CircularProgressLoader percent={70} dark={true} size="sm" />
                             </div>
                           )}
                           <img
@@ -921,6 +929,17 @@ export default function GuestExperience({ event, customFrames }: Props) {
                       );
                     })}
                   </div>
+                  {visibleWallCount < groupedCards.length && (
+                    <div className="pt-5 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleWallCount((prev) => prev + 16)}
+                        className="px-6 py-2.5 rounded-full bg-black/60 backdrop-blur-xl border border-white/25 text-white text-xs font-semibold shadow-lg hover:bg-black/75 transition cursor-pointer"
+                      >
+                        Tampilkan Lebih Banyak ({groupedCards.length - visibleWallCount} lagi)
+                      </button>
+                    </div>
+                  )}
                 </div>
                 </div>
               )}

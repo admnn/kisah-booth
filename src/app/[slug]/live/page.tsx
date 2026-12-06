@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { db, MemoryItem, EventData } from "@/lib/firebase";
 import { getGridPreviewUrl, getModalPreviewUrl } from "@/lib/imagePreview";
+import { CircularProgressLoader } from "@/components/CircularProgressLoader";
 import { IconCamera } from "@/components/LuxuryIcons";
 
 interface LiveAlbumRepresentative {
@@ -340,15 +341,12 @@ function LiveWallContent() {
       {/* DINDING UTAMA CLEAN: TANPA GARIS PUTUS-PUTUS, MURNI FOTO & BINGKAI TAMU */}
       <section className="relative z-10 flex-1 flex items-center justify-center w-full py-2 overflow-hidden">
         {isLoadingWall && (
-          <div className="w-full max-w-xs mx-auto bg-black/55 backdrop-blur-2xl border border-white/25 text-white rounded-3xl p-5 text-center space-y-2.5 shadow-2xl">
-            <div className="w-6 h-6 mx-auto rounded-full border-2 border-white/30 border-t-white animate-spin" />
-            <div className="flex justify-between text-[11px] font-semibold">
-              <span>Menyiapkan Live Wall...</span>
-              <span>70%</span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
-              <div className="h-full w-3/4 bg-white rounded-full animate-pulse" />
-            </div>
+          <div className="flex justify-center">
+            <CircularProgressLoader
+              percent={70}
+              label="Menyiapkan Live Wall..."
+              dark={isDarkBg}
+            />
           </div>
         )}
         {!isLoadingWall && albumList.length > 0 && (

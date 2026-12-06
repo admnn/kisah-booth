@@ -5,19 +5,17 @@ import { useParams } from "next/navigation";
 import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { db, EventData, MemoryItem } from "@/lib/firebase";
 import { getGridPreviewUrl, getHdDownloadUrl } from "@/lib/imagePreview";
+import { CircularProgressLoader } from "@/components/CircularProgressLoader";
 import { IconArrowLeft, IconCamera } from "@/components/LuxuryIcons";
 
-const BATCH_SIZE = 12;
+const BATCH_SIZE = 8;
 
 export default function EventDownloadPage() {
   return (
     <Suspense
       fallback={
         <main className="min-h-screen paper-grain text-[#1C1917] flex items-center justify-center p-6 select-none">
-          <div className="w-full max-w-xs bg-white/80 backdrop-blur-xl p-6 rounded-3xl border border-[#C6B18E]/40 text-center space-y-3 shadow-lg">
-            <div className="w-7 h-7 mx-auto rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
-            <p className="text-xs font-semibold text-[#1C1917]">Menyiapkan Galeri...</p>
-          </div>
+          <CircularProgressLoader percent={25} label="Menyiapkan Galeri..." dark={false} />
         </main>
       }
     >
@@ -47,11 +45,20 @@ function EventDownloadContent() {
     if (!slug) return;
     let unsubMemories: (() => void) | null = null;
 
+    // Muat cache lokal instan agar 0ms tanpa tunggu jaringan
     try {
       const cachedEv = sessionStorage.getItem(`kisah_event_${slug}`);
       if (cachedEv) {
         setEvent(JSON.parse(cachedEv));
         setLoadingEvent(false);
+      }
+      const cachedMem = sessionStorage.getItem(`kisah_memories_${slug}`);
+      if (cachedMem) {
+        const parsed = JSON.parse(cachedMem);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMemories(parsed);
+          setLoadingMemories(false);
+        }
       }
     } catch {}
 
@@ -88,6 +95,9 @@ function EventDownloadContent() {
             list.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
             setMemories(list);
             setLoadingMemories(false);
+            try {
+              sessionStorage.setItem(`kisah_memories_${slug}`, JSON.stringify(list.slice(0, 60)));
+            } catch {}
           },
           () => {
             setLoadingMemories(false);
@@ -127,7 +137,7 @@ function EventDownloadContent() {
           setVisibleCount((prev) => Math.min(prev + BATCH_SIZE, filteredPhotos.length));
         }
       },
-      { rootMargin: "400px" }
+      { rootMargin: "500px" }
     );
     observer.observe(target);
     return () => observer.disconnect();
@@ -138,12 +148,11 @@ function EventDownloadContent() {
     [filteredPhotos, visibleCount]
   );
 
-  // Hitung persentase progress loading batch gambar awal agar terasa instan & informatif
-  const initialBatch = displayedPhotos.slice(0, 6);
+  const initialBatch = displayedPhotos.slice(0, 4);
   const loadedInitialCount = initialBatch.filter((item) => loadedImgIds[item.id]).length;
   const galleryLoadPct = useMemo(() => {
-    if (loadingEvent) return 22;
-    if (loadingMemories) return 58;
+    if (loadingEvent) return 25;
+    if (loadingMemories) return 60;
     if (initialBatch.length === 0) return 100;
     const imgRatio = loadedInitialCount / initialBatch.length;
     return Math.min(100, Math.round(65 + imgRatio * 35));
@@ -331,7 +340,7 @@ function EventDownloadContent() {
               {event?.couple_name || "Memuat Acara..."}
             </h1>
             <p className="text-xs text-[#57534E] leading-relaxed">
-              Preview ringan untuk akses super cepat. Ketuk foto mana saja untuk mengunduh versi HD asli.
+              Ketuk foto mana saja untuk mengunduh file asli kualitas HD.
             </p>
           </div>
 
@@ -347,37 +356,18 @@ function EventDownloadContent() {
           </div>
         </header>
 
-        {/* PROGRESS BAR LOADING GALERI (MENCEGAH TAMPILAN KOSONG SAAT MEMUAT) */}
+        {/* LINGKARAN BERPUTAR DENGAN ANGKA PERSENTASE DI TENGAH */}
         {(loadingEvent || loadingMemories || galleryLoadPct < 100) && (
-          <div className="bg-white/80 backdrop-blur-xl p-4 rounded-2xl border border-[#C6B18E]/45 shadow-xs space-y-2 animate-enter">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#1C1917]">
-              <span>Memuat Pratinjau Galeri...</span>
-              <span>{galleryLoadPct}%</span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-[#C6B18E]/25 overflow-hidden">
-              <div
-                className="h-full bg-[#1C1917] rounded-full transition-all duration-300"
-                style={{ width: `${galleryLoadPct}%` }}
-              />
-            </div>
+          <div className="py-6 flex justify-center animate-enter">
+            <CircularProgressLoader
+              percent={galleryLoadPct}
+              label="Memuat Galeri..."
+              dark={false}
+            />
           </div>
         )}
 
-        {loadingEvent || loadingMemories ? (
-          <section className="space-y-4">
-            {[1, 2, 3].map((sk) => (
-              <div
-                key={sk}
-                className="bg-white/65 backdrop-blur-md p-4 rounded-[28px] border border-[#C6B18E]/30 space-y-3 animate-pulse"
-              >
-                <div className="h-4 w-32 bg-[#C6B18E]/30 rounded-full" />
-                <div className="w-full h-64 bg-[#C6B18E]/20 rounded-2xl flex items-center justify-center">
-                  <div className="w-6 h-6 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
-                </div>
-              </div>
-            ))}
-          </section>
-        ) : displayedPhotos.length === 0 ? (
+        {!loadingEvent && !loadingMemories && displayedPhotos.length === 0 ? (
           <div className="text-center py-12 px-6 bg-white/75 backdrop-blur-xl rounded-[28px] border border-[#C6B18E]/40 space-y-2">
             <IconCamera className="w-7 h-7 mx-auto text-[#8C7A63]" />
             <p className="text-sm font-semibold text-[#1C1917]">
@@ -433,19 +423,16 @@ function EventDownloadContent() {
                     )}
                   </div>
 
-                  <div className="relative w-full min-h-[220px] rounded-2xl overflow-hidden bg-[#F5F2EB] flex items-center justify-center">
+                  <div className="relative w-full min-h-[200px] rounded-2xl overflow-hidden bg-[#F5F2EB] flex items-center justify-center">
                     {!isImgReady && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#F5F2EB] animate-pulse">
-                        <div className="w-5 h-5 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
-                        <span className="text-[10px] font-medium text-[#8C7A63]">
-                          Memuat foto...
-                        </span>
+                      <div className="absolute inset-0 flex items-center justify-center bg-[#F5F2EB]">
+                        <CircularProgressLoader percent={75} dark={false} size="sm" />
                       </div>
                     )}
                     <img
                       src={getGridPreviewUrl(item)}
                       alt={item.guest_name}
-                      loading={idx < 6 ? "eager" : "lazy"}
+                      loading={idx < 4 ? "eager" : "lazy"}
                       decoding="async"
                       onLoad={() =>
                         setLoadedImgIds((prev) =>
@@ -457,7 +444,7 @@ function EventDownloadContent() {
                           prev[item.id] ? prev : { ...prev, [item.id]: true }
                         )
                       }
-                      className={`w-full h-auto max-h-[82vh] object-contain block transition-opacity duration-300 ${
+                      className={`w-full h-auto max-h-[82vh] object-contain block transition-opacity duration-200 ${
                         isImgReady ? "opacity-100" : "opacity-0"
                       }`}
                     />
@@ -511,7 +498,7 @@ function EventDownloadContent() {
 
             {visibleCount < filteredPhotos.length && (
               <div ref={loadMoreRef} className="py-4 flex justify-center">
-                <div className="w-5 h-5 rounded-full border-2 border-[#C6B18E] border-t-[#1C1917] animate-spin" />
+                <CircularProgressLoader percent={85} dark={false} size="sm" />
               </div>
             )}
           </section>
