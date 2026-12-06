@@ -10,6 +10,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  limit,
 } from "firebase/firestore";
 import { ref as storageRef, uploadString, getDownloadURL } from "firebase/storage";
 import { db, EventData, FrameTemplate, MemoryItem, storage } from "@/lib/firebase";
@@ -181,11 +182,11 @@ export default function GuestExperience({ event, customFrames }: Props) {
       setOwnedIds([]);
     }
 
-    const q = query(
-      collection(db, "memories"),
+    let isMounted = true;
+    const baseConstraints = [
       where("event_id", "==", event.id),
-      where("is_visible", "==", true)
-    );
+      where("is_visible", "==", true),
+    ];
 
     try {
       const cachedWall = sessionStorage.getItem(`kisah_wall_${event.id}`);
@@ -198,7 +199,24 @@ export default function GuestExperience({ event, customFrames }: Props) {
       }
     } catch {}
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    // Tahap 1: Ambil 24 item pertama secepat kilat (<0.3s) agar loading awal langsung selesai
+    getDocs(query(collection(db, "memories"), ...baseConstraints, limit(24)))
+      .then((fastSnap) => {
+        if (!isMounted || fastSnap.empty) return;
+        const fastItems: MemoryItem[] = fastSnap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<MemoryItem, "id">),
+        }));
+        fastItems.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+        setMemories((prev) => (prev.length > fastItems.length ? prev : fastItems));
+        setIsLoadingMemories(false);
+      })
+      .catch(() => {});
+
+    // Tahap 2: Sinkronisasi penuh real-time di latar belakang tanpa menahan layar awal
+    const qFull = query(collection(db, "memories"), ...baseConstraints);
+    const unsubscribe = onSnapshot(qFull, (snapshot) => {
+      if (!isMounted) return;
       const items: MemoryItem[] = snapshot.docs.map((d) => ({
         id: d.id,
         ...(d.data() as Omit<MemoryItem, "id">),
@@ -207,11 +225,14 @@ export default function GuestExperience({ event, customFrames }: Props) {
       setMemories(items);
       setIsLoadingMemories(false);
       try {
-        sessionStorage.setItem(`kisah_wall_${event.id}`, JSON.stringify(items.slice(0, 60)));
+        sessionStorage.setItem(`kisah_wall_${event.id}`, JSON.stringify(items.slice(0, 20)));
       } catch {}
     });
 
-    return () => unsubscribe();
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
   }, [event.id]);
 
   const activeOwnedMemories = memories.filter(

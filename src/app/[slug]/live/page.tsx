@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
+import { collection, query, where, getDocs, limit, onSnapshot } from "firebase/firestore";
 import { db, MemoryItem, EventData } from "@/lib/firebase";
 import { getGridPreviewUrl, getModalPreviewUrl } from "@/lib/imagePreview";
 import { CircularProgressLoader } from "@/components/CircularProgressLoader";
@@ -55,18 +55,52 @@ function LiveWallContent() {
     setJoinUrl(`${window.location.origin}/${slug}`);
     setDownloadUrl(`${window.location.origin}/${slug}/download`);
 
+    try {
+      const cachedEv = sessionStorage.getItem(`kisah_event_${slug}`);
+      if (cachedEv) setEvent(JSON.parse(cachedEv));
+      const cachedWall = sessionStorage.getItem(`kisah_live_${slug}`);
+      if (cachedWall) {
+        const parsed = JSON.parse(cachedWall);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          parsed.forEach((it: MemoryItem) => knownIdsRef.current.add(it.id));
+          setMemories(parsed);
+          setIsLoadingWall(false);
+        }
+      }
+    } catch {}
+
     const qEvent = query(collection(db, "events"), where("slug", "==", slug));
     getDocs(qEvent).then((snap) => {
       if (!snap.empty) {
         const d = snap.docs[0];
         const ev = { id: d.id, ...(d.data() as Omit<EventData, "id">) };
         setEvent(ev);
+        try {
+          sessionStorage.setItem(`kisah_event_${slug}`, JSON.stringify(ev));
+        } catch {}
 
-        const qMem = query(
-          collection(db, "memories"),
+        const liveConstraints = [
           where("event_id", "==", ev.id),
-          where("is_visible", "==", true)
-        );
+          where("is_visible", "==", true),
+        ];
+
+        // Tahap 1: Muat 24 foto pertama instan (<0.3s) ke layar Live Venue
+        getDocs(query(collection(db, "memories"), ...liveConstraints, limit(24)))
+          .then((fastSnap) => {
+            if (fastSnap.empty) return;
+            const fastList = fastSnap.docs.map((m) => ({
+              id: m.id,
+              ...(m.data() as Omit<MemoryItem, "id">),
+            }));
+            fastList.sort((a, b) => (a.created_at || 0) - (b.created_at || 0));
+            fastList.forEach((it) => knownIdsRef.current.add(it.id));
+            setMemories((prev) => (prev.length > fastList.length ? prev : fastList));
+            setIsLoadingWall(false);
+          })
+          .catch(() => {});
+
+        // Tahap 2: Sinkronisasi penuh & notifikasi foto baru real-time
+        const qMem = query(collection(db, "memories"), ...liveConstraints);
         onSnapshot(qMem, (memSnap) => {
           const list = memSnap.docs.map((m) => ({
             id: m.id,
@@ -79,6 +113,9 @@ function LiveWallContent() {
             isInitialLoadRef.current = false;
             setMemories(list);
             setIsLoadingWall(false);
+            try {
+              sessionStorage.setItem(`kisah_live_${slug}`, JSON.stringify(list.slice(-20)));
+            } catch {}
             return;
           }
 

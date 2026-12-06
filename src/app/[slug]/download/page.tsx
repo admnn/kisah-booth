@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
+import { collection, query, where, getDocs, limit, onSnapshot } from "firebase/firestore";
 import { db, EventData, MemoryItem } from "@/lib/firebase";
 import { getGridPreviewUrl, getHdDownloadUrl } from "@/lib/imagePreview";
 import { CircularProgressLoader } from "@/components/CircularProgressLoader";
@@ -81,11 +81,27 @@ function EventDownloadContent() {
           sessionStorage.setItem(`kisah_event_${slug}`, JSON.stringify(ev));
         } catch {}
 
-        const qMem = query(
-          collection(db, "memories"),
+        const memConstraints = [
           where("event_id", "==", ev.id),
-          where("is_visible", "==", true)
-        );
+          where("is_visible", "==", true),
+        ];
+
+        // Tahap 1: Muat 24 foto pertama instan (<0.3s)
+        getDocs(query(collection(db, "memories"), ...memConstraints, limit(24)))
+          .then((fastSnap) => {
+            if (fastSnap.empty) return;
+            const fastList: MemoryItem[] = fastSnap.docs.map((m) => ({
+              id: m.id,
+              ...(m.data() as Omit<MemoryItem, "id">),
+            }));
+            fastList.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+            setMemories((prev) => (prev.length > fastList.length ? prev : fastList));
+            setLoadingMemories(false);
+          })
+          .catch(() => {});
+
+        // Tahap 2: Sinkronisasi penuh di latar belakang
+        const qMem = query(collection(db, "memories"), ...memConstraints);
         unsubMemories = onSnapshot(
           qMem,
           (memSnap) => {
@@ -97,7 +113,7 @@ function EventDownloadContent() {
             setMemories(list);
             setLoadingMemories(false);
             try {
-              sessionStorage.setItem(`kisah_memories_${slug}`, JSON.stringify(list.slice(0, 60)));
+              sessionStorage.setItem(`kisah_memories_${slug}`, JSON.stringify(list.slice(0, 20)));
             } catch {}
           },
           () => {
