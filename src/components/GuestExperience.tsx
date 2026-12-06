@@ -112,7 +112,7 @@ export default function GuestExperience({ event, customFrames }: Props) {
   const [uploadProgressPct, setUploadProgressPct] = useState<number>(0);
   const [uploadError, setUploadError] = useState<string>("");
   const [loadedWallImgIds, setLoadedWallImgIds] = useState<Record<string, boolean>>({});
-  const [visibleWallCount, setVisibleWallCount] = useState<number>(12);
+  const [visibleWallCount, setVisibleWallCount] = useState<number>(8);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [isLoadingMemories, setIsLoadingMemories] = useState<boolean>(true);
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
