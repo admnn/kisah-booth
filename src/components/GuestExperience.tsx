@@ -62,10 +62,10 @@ export default function GuestExperience({
   event,
   customFrames,
   initialEntry,
-}: Props & { initialEntry?: "booth" | "wall" }) {
+}: Props & { initialEntry?: "booth" | "moment" | "wall" }) {
   type GuestTabView = "welcome" | "home" | "identity" | "frame-booth" | "moment-cam" | "voice" | "printing" | "result" | "gallery";
   const initialLandingTab: GuestTabView =
-    initialEntry === "booth"
+    initialEntry === "booth" || initialEntry === "moment"
       ? "identity"
       : initialEntry === "wall" || event.event_package === "monitoring_live"
       ? "home"
@@ -109,7 +109,13 @@ export default function GuestExperience({
     });
   }, [event.id, event.expires_at]);
   const [activeMode, setActiveMode] = useState<"frame" | "moment">(
-    event.welcome_mode === "moment" ? "moment" : "frame"
+    initialEntry === "moment"
+      ? "moment"
+      : initialEntry === "booth"
+      ? "frame"
+      : event.welcome_mode === "moment"
+      ? "moment"
+      : "frame"
   );
   const [isInAppBrowser, setIsInAppBrowser] = useState(false);
 

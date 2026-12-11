@@ -52,7 +52,7 @@ function LiveWallContent() {
 
   useEffect(() => {
     if (!slug) return;
-    setJoinUrl(`${window.location.origin}/${slug}`);
+    setJoinUrl(`${window.location.origin}/${slug}?join=1`);
     setDownloadUrl(`${window.location.origin}/${slug}/download`);
 
     try {
