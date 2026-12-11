@@ -91,25 +91,6 @@ function EventSlugContent() {
 
   const handleEnterExperience = (target: "booth" | "wall") => {
     setEntryTarget(target);
-    try {
-      const docEl = document.documentElement as HTMLElement & {
-        webkitRequestFullscreen?: () => Promise<void>;
-        msRequestFullscreen?: () => Promise<void>;
-      };
-      if (!document.fullscreenElement) {
-        if (docEl.requestFullscreen) {
-          docEl.requestFullscreen().catch(() => {});
-        } else if (docEl.webkitRequestFullscreen) {
-          Promise.resolve(docEl.webkitRequestFullscreen()).catch(() => {});
-        } else if (docEl.msRequestFullscreen) {
-          Promise.resolve(docEl.msRequestFullscreen()).catch(() => {});
-        }
-      }
-    } catch {}
-
-    setTimeout(() => {
-      window.scrollTo({ top: 1, behavior: "smooth" });
-    }, 60);
   };
 
   if (loading && !event) {
