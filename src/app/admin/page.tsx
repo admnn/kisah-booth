@@ -862,7 +862,7 @@ function AdminDashboardContent() {
 
   const updateEventWelcome = async (
     ev: EventData,
-    patch: { welcome_title?: string; welcome_subtitle?: string; welcome_mode?: "booth" | "moment" }
+    patch: { welcome_title?: string; welcome_subtitle?: string; welcome_mode?: "booth" | "moment"; ui_theme?: "editorial" | "y2k" }
   ) => {
     await updateDoc(doc(db, "events", ev.id), patch);
     loadAll();
@@ -1236,6 +1236,29 @@ function AdminDashboardContent() {
               {/* Pengaturan Layar Welcoming Photobooth */}
               {ev.event_package !== "monitoring_live" && (
                 <div className="pt-3 border-t border-[#1E1C1A]/10 space-y-2.5 bg-[#FAF8F4]/50 p-3 rounded-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#1E1C1A]/10">
+                    <div>
+                      <p className="text-xs font-semibold">
+                        Tema Tampilan Acara (Guest UI Theme)
+                      </p>
+                      <p className="text-[11px] text-[#786D5F]">
+                        Pilih gaya Classic Editorial atau Y2K Retro Pop Photobooth khusus untuk acara ini
+                      </p>
+                    </div>
+                    <select
+                      value={ev.ui_theme ?? "editorial"}
+                      onChange={(e) =>
+                        updateEventWelcome(ev, {
+                          ui_theme: e.target.value as "editorial" | "y2k",
+                        })
+                      }
+                      className="border border-[#1E1C1A]/30 rounded-full px-3.5 py-1.5 bg-white text-xs font-semibold"
+                    >
+                      <option value="editorial">Tema 1: Classic Editorial (Shantell Sans)</option>
+                      <option value="y2k">Tema 2: Y2K Retro Pop Studio (Changa One)</option>
+                    </select>
+                  </div>
+
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <p className="text-xs font-semibold">
                       Tampilan Welcoming Awal Tamu (Sebelum Mulai Foto)

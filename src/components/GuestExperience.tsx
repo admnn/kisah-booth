@@ -871,8 +871,772 @@ export default function GuestExperience({
 
   const isWallHome = view === "home";
 
+  const isY2K = event.ui_theme === "y2k";
+
+  if (!isY2K) {
+    return (
+      <div className="theme-editorial relative paper-grain min-h-[100dvh] w-full overflow-x-hidden">
+        {hasBgPhoto && event.bg_photo_url && (
+          <div className="fixed inset-0 z-0 pointer-events-none">
+            <img
+              decoding="async"
+              src={event.bg_photo_url}
+              alt={event.couple_name}
+              className="w-full h-full object-cover"
+            />
+          </div>
+        )}
+
+        <main
+          className={`relative z-10 flex flex-col justify-between px-3 sm:px-6 pt-5 max-w-6xl mx-auto min-h-[100dvh] ${
+            isWallHome ? "pb-32 sm:pb-36" : "pb-12"
+          } ${isDarkBg ? "text-[#FAF8F4]" : "text-[#1C1917]"}`}
+        >
+          {isInAppBrowser && (
+            <div className="mb-2 px-4 py-2 rounded-2xl bg-black/60 backdrop-blur-xl border border-white/40 text-white text-[11px] text-center max-w-md mx-auto shadow-lg shrink-0 break-words">
+              Ketuk ikon titik tiga di pojok kanan atas lalu pilih{" "}
+              <span className="underline">Buka di Browser</span> agar kamera aktif.
+            </div>
+          )}
+
+          <header className="relative text-center space-y-0.5 shrink-0 px-2">
+            {canGuestGoBack && view !== initialLandingTab && (
+              <button
+                type="button"
+                onClick={() => guestRouter.back()}
+                aria-label="Kembali"
+                className="absolute left-2 top-0.5 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-black/50 backdrop-blur-md text-white text-[11px] font-medium border border-white/25 cursor-pointer"
+              >
+                <IconArrowLeft className="w-3 h-3" />
+                <span>Back</span>
+              </button>
+            )}
+            <p
+              className={`text-[9px] sm:text-[11px] tracking-[0.26em] uppercase truncate ${
+                isDarkBg
+                  ? "text-white drop-shadow-[0_1px_5px_rgba(0,0,0,0.9)]"
+                  : "text-[#1C1917] drop-shadow-[0_1px_4px_rgba(255,255,255,0.95)]"
+              }`}
+            >
+              {event.event_date} — {event.venue}
+            </p>
+            <h1
+              onClick={() => setView(initialLandingTab)}
+              className={`text-2xl sm:text-4xl font-semibold tracking-tight cursor-pointer hover:opacity-80 transition truncate ${
+                isDarkBg
+                  ? "text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]"
+                  : "text-[#1C1917] drop-shadow-[0_1px_8px_rgba(255,255,255,0.95)]"
+              }`}
+            >
+              {event.couple_name}
+            </h1>
+            <div
+              className={`w-10 h-px mx-auto mt-1.5 ${
+                isDarkBg ? "bg-white/60" : "bg-[#B59A72]/70"
+              }`}
+            />
+          </header>
+
+          <div
+            className={`flex-1 flex flex-col justify-center w-full ${
+              isWallHome ? "justify-start pt-4 pb-8" : "my-auto py-5"
+            }`}
+          >
+            {view === "welcome" && (
+              <section className="flex flex-col items-center justify-center min-h-[64dvh] max-w-md w-full mx-auto px-4 text-center space-y-6 animate-enter">
+                <div className="space-y-3">
+                  <div className="w-16 h-px bg-current opacity-50 mx-auto" />
+                  <p className="text-[11px] tracking-[0.28em] uppercase opacity-90">
+                    {event.welcome_title || "WELCOME TO OUR WEDDING"}
+                  </p>
+                  <p className="text-xs sm:text-sm opacity-90 max-w-xs mx-auto leading-relaxed">
+                    {event.welcome_subtitle ||
+                      "Abadikan momen spesial Anda dan tinggalkan pesan terbaik untuk kedua mempelai."}
+                  </p>
+                  <div className="w-24 h-px bg-current opacity-40 mx-auto" />
+                </div>
+
+                <div className="w-full max-w-sm flex flex-col sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (event.welcome_mode === "moment") {
+                        handleOpenMomentCam();
+                      } else {
+                        handleOpenFrameBooth();
+                      }
+                    }}
+                    className="w-full sm:flex-1 py-4 px-6 bg-white text-[#1C1917] text-xs font-bold uppercase tracking-[0.2em] rounded-none shadow-[0_16px_40px_rgba(0,0,0,0.35)] hover:bg-white/95 active:scale-[0.98] transition cursor-pointer"
+                  >
+                    Mulai Photobooth
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setView("home")}
+                    className="w-full sm:flex-1 py-4 px-6 bg-black/35 backdrop-blur-md border border-white/60 text-white text-xs font-semibold uppercase tracking-[0.18em] rounded-none shadow-lg hover:bg-black/50 active:scale-[0.98] transition cursor-pointer"
+                  >
+                    Dinding Kenangan
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {view === "home" && (
+              <section className="relative z-20 pointer-events-auto w-full">
+                {isLoadingMemories ? (
+                  <div className="py-10 flex justify-center">
+                    <CircularProgressLoader
+                      percent={55}
+                      label="Memuat Dinding Kenangan..."
+                      dark={isDarkBg}
+                    />
+                  </div>
+                ) : groupedCards.length === 0 ? (
+                  <div className="text-center py-10 px-6 bg-black/55 backdrop-blur-2xl rounded-[30px] border border-white/25 text-white shadow-xl max-w-sm mx-auto space-y-2">
+                    <p className="text-sm font-semibold text-white">
+                      Dinding Kenangan Masih Kosong
+                    </p>
+                    <p className="text-xs text-white/80 leading-relaxed">
+                      Jadilah yang pertama menempelkan foto Photobooth atau Moment di acara ini!
+                    </p>
+                  </div>
+                ) : (
+                  <div className="w-full max-w-6xl mx-auto space-y-4">
+                    {wallPct < 100 && (
+                      <div className="py-2 flex justify-center">
+                        <CircularProgressLoader
+                          percent={wallPct}
+                          label="Memuat Foto..."
+                          dark={isDarkBg}
+                          size="sm"
+                        />
+                      </div>
+                    )}
+                    <div className="w-full max-w-6xl mx-auto">
+                      <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 gap-2.5 sm:gap-3.5">
+                        {visibleWallCards.map((card, idx) => {
+                          const coverItem = card.items[0];
+                          const isPlaying = playingAudioId === card.groupKey;
+                          const isMoment = card.memory_type === "moment";
+
+                          return (
+                            <article
+                              key={card.groupKey}
+                              style={{ contentVisibility: "auto", containIntrinsicSize: "220px 280px" }}
+                              onClick={() => {
+                                setActiveSlideIdx(0);
+                                setSelectedAlbumKey(card.groupKey);
+                              }}
+                              role="button"
+                              tabIndex={0}
+                              className="break-inside-avoid mb-2.5 sm:mb-3.5 bg-black/30 touch-manipulation pointer-events-auto cursor-pointer relative overflow-hidden rounded-none shadow-md"
+                            >
+                              <img
+                                loading={idx < 8 ? "eager" : "lazy"}
+                                decoding="async"
+                                src={getGridPreviewUrl(coverItem)}
+                                alt={card.guest_name}
+                                onLoad={() =>
+                                  setLoadedWallImgIds((prev) =>
+                                    prev[coverItem.id] ? prev : { ...prev, [coverItem.id]: true }
+                                  )
+                                }
+                                onError={() =>
+                                  setLoadedWallImgIds((prev) =>
+                                    prev[coverItem.id] ? prev : { ...prev, [coverItem.id]: true }
+                                  )
+                                }
+                                className="w-full h-auto block rounded-none"
+                              />
+
+                              <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/75 via-black/30 to-transparent pointer-events-none" />
+
+                              <div className="absolute top-2 left-2 right-2 flex justify-between items-center gap-1 pointer-events-none">
+                                {card.isMine ? (
+                                  <span className="px-2 py-0.5 bg-black/70 text-white text-[8px] font-semibold tracking-wider uppercase border border-white/20">
+                                    Milikku
+                                  </span>
+                                ) : (
+                                  <span />
+                                )}
+
+                                {isMoment && card.items.length > 1 && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-black/70 text-white text-[9px] font-semibold border border-white/20">
+                                    <IconCamera className="w-2.5 h-2.5" />
+                                    <span>{card.items.length}</span>
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-2 min-w-0">
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-[11px] sm:text-xs font-semibold text-white truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+                                    {card.guest_name}
+                                  </p>
+                                  {card.wish_note && (
+                                    <p className="text-[9px] sm:text-[10px] text-white/85 truncate drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                                      “{card.wish_note}”
+                                    </p>
+                                  )}
+                                </div>
+
+                                {card.audio_url && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => toggleAudioPreview(card, e)}
+                                    aria-label="Putar pesan suara"
+                                    title="Putar pesan suara"
+                                    className={`shrink-0 flex items-center justify-center w-6 h-6 rounded-full border border-white/30 shadow transition cursor-pointer ${
+                                      isPlaying
+                                        ? "bg-[#7F2933] text-white"
+                                        : "bg-black/55 text-white hover:bg-black/75"
+                                    }`}
+                                  >
+                                    <IconPlay className="w-2.5 h-2.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                      {visibleWallCount < groupedCards.length && (
+                        <div ref={wallLoadMoreRef} className="w-full h-12 mt-3" aria-hidden="true" />
+                      )}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {view === "identity" && (
+              <section className="flex flex-col items-center justify-center min-h-[64dvh] max-w-md w-full mx-auto px-4 text-center space-y-6 animate-enter">
+                <div className="space-y-3">
+                  <div className="w-16 h-px bg-current opacity-50 mx-auto" />
+                  <h2 className="text-2xl sm:text-3xl font-semibold tracking-[0.14em] uppercase leading-snug">
+                    DARI SIAPA
+                    <br />
+                    KENANGAN INI?
+                  </h2>
+                  <div className="w-24 h-px bg-current opacity-40 mx-auto" />
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!guestName.trim()) return;
+                    localStorage.setItem("kisah_guest_name", guestName.trim());
+                    setView(activeMode === "frame" ? "frame-booth" : "moment-cam");
+                  }}
+                  className="w-full space-y-4"
+                >
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={guestName}
+                    onChange={(e) => setGuestName(e.target.value)}
+                    placeholder="Tulis nama Anda..."
+                    className="w-full px-6 py-4 rounded-full bg-white text-[#1C1917] placeholder:text-[#8C7A63] text-center text-base font-medium shadow-xl focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!guestName.trim()}
+                    className="w-full py-3.5 px-6 rounded-full bg-white/20 backdrop-blur-md border border-white/40 text-current text-xs font-semibold uppercase tracking-[0.22em] shadow-lg disabled:opacity-40 cursor-pointer"
+                  >
+                    Lanjut
+                  </button>
+                </form>
+              </section>
+            )}
+
+            {view === "frame-booth" && (
+              <div className="max-w-xl w-full mx-auto">
+                <PhotoboothStudio
+                  theme="editorial"
+                  coupleName={event.couple_name}
+                  eventDate={event.event_date}
+                  venue={event.venue}
+                  customFrames={customFrames}
+                  onComplete={handleFrameCompleted}
+                  onCancel={() => setView("home")}
+                />
+              </div>
+            )}
+
+            {view === "moment-cam" && (
+              <div className="max-w-md w-full mx-auto">
+                <MomentCamera
+                  theme="editorial"
+                  maxAllowed={remainingMomentQuota}
+                  onComplete={handleMomentCompleted}
+                  onCancel={() => setView("home")}
+                />
+              </div>
+            )}
+
+            {view === "voice" && (
+              <section className="space-y-4 max-w-md w-full mx-auto px-2 py-2 text-center animate-enter">
+                <div className="flex justify-center gap-2.5 overflow-x-auto py-1">
+                  {pendingPhotos.map((url, i) => (
+                    <img
+                      decoding="async"
+                      key={i}
+                      src={url}
+                      alt={`Hasil ${i + 1}`}
+                      className="max-h-[34vh] shrink-0 rounded-none shadow-[0_18px_45px_rgba(0,0,0,0.45)] block"
+                    />
+                  ))}
+                </div>
+
+                <div className="space-y-1 pt-1">
+                  <h2 className="text-lg sm:text-xl font-semibold tracking-[0.2em] uppercase">
+                    UNTUK MEMPELAI
+                  </h2>
+                  <p className="text-xs opacity-80">
+                    Sampaikan harapan terbaikmu untuk mempelai (opsional)
+                  </p>
+                </div>
+
+                <div className="space-y-3 max-w-sm mx-auto">
+                  <input
+                    type="text"
+                    maxLength={90}
+                    value={wishNote}
+                    onChange={(e) => setWishNote(e.target.value)}
+                    placeholder="Tulis ucapan singkat (opsional)..."
+                    className="w-full px-4 py-3 rounded-full bg-white/90 text-[#1C1917] placeholder:text-[#786D5F] text-xs text-center shadow focus:outline-none"
+                  />
+
+                  <div className="py-1 flex flex-col items-center justify-center space-y-2 select-none">
+                    {!audioDataUrl ? (
+                      <>
+                        <p className="text-xs font-mono tracking-widest opacity-85">
+                          00:{recordSeconds.toString().padStart(2, "0")}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => (isRecording ? stopRecording() : startRecording())}
+                          aria-label={isRecording ? "Hentikan Rekaman" : "Rekam Pesan Suara"}
+                          className={`w-16 h-16 rounded-full p-1 border-2 border-white/70 flex items-center justify-center shadow-xl transition cursor-pointer ${
+                            isRecording ? "scale-110 ring-4 ring-red-400/50" : "hover:scale-105"
+                          }`}
+                        >
+                          <span
+                            className={`w-full h-full rounded-full flex items-center justify-center ${
+                              isRecording ? "bg-red-600 animate-pulse" : "bg-[#7F2933]"
+                            }`}
+                          >
+                            <IconMic className="w-5 h-5 text-white" />
+                          </span>
+                        </button>
+                        <p className="text-[10px] opacity-75">
+                          {isRecording ? "Ketuk untuk selesai merekam" : "Ketuk untuk rekam suara (maks 15d)"}
+                        </p>
+                      </>
+                    ) : (
+                      <div className="w-full space-y-2">
+                        <div className="flex items-center gap-3 px-4 py-2.5 rounded-full bg-white text-[#1C1917] shadow-lg">
+                          <audio src={audioDataUrl} controls className="w-full h-7" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAudioDataUrl("")}
+                          className="text-[11px] uppercase tracking-wider underline opacity-85 cursor-pointer"
+                        >
+                          REKAM ULANG
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {uploadError && (
+                    <p className="text-xs text-red-300 text-center break-words">{uploadError}</p>
+                  )}
+
+                  <div className="pt-2 space-y-2.5">
+                    <button
+                      type="button"
+                      disabled={isUploading}
+                      onClick={handlePublishMemory}
+                      className="w-full py-4 px-5 bg-white text-[#1C1917] text-xs font-semibold uppercase tracking-[0.18em] rounded-none shadow-xl hover:bg-white/95 transition cursor-pointer"
+                    >
+                      BAGIKAN MOMEN &amp; HARAPAN
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setView(activeMode === "frame" ? "frame-booth" : "moment-cam")}
+                      className="block mx-auto text-[11px] uppercase tracking-[0.18em] underline opacity-85 pt-1 cursor-pointer"
+                    >
+                      ULANGI FOTO
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {view === "printing" && (
+              <section className="flex flex-col items-center justify-center min-h-[66dvh] max-w-md w-full mx-auto px-4 text-center space-y-6 animate-enter select-none">
+                <div className="relative w-72 flex flex-col items-center">
+                  <div className="relative z-20 w-72 h-14 rounded-2xl bg-[#1A1918] border border-white/15 shadow-[0_14px_30px_rgba(0,0,0,0.65)] flex flex-col justify-between px-4 py-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="w-2 h-2 rounded-full bg-white/40" />
+                      </div>
+                      <span className="w-8 h-1 rounded-full bg-white/25" />
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-black border-b border-white/15" />
+                  </div>
+
+                  <div className="relative z-10 -mt-2 overflow-hidden">
+                    {pendingPhotos[0] && (
+                      <img
+                        src={pendingPhotos[0]}
+                        alt="Mencetak momen"
+                        className="w-48 max-h-80 object-contain rounded-none block mx-auto animate-[printSlideOut_2s_ease-out_forwards]"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-sm font-medium tracking-wide opacity-95">
+                    Mencetak momen...
+                  </p>
+                  <p className="text-[11px] opacity-70">
+                    Menyimpan ke Dinding Kenangan ({uploadProgressPct}%)
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {view === "result" && (
+              <section className="text-center space-y-5 max-w-md w-full mx-auto px-3 py-2 animate-enter">
+                <div className="space-y-1">
+                  <p className="text-[10px] uppercase tracking-[0.24em] opacity-80">
+                    Tersimpan di Dinding Kenangan
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-semibold truncate">
+                    Terima Kasih, {guestName}
+                  </h2>
+                </div>
+
+                <div className="flex justify-center gap-2.5 overflow-x-auto py-1">
+                  {pendingPhotos.map((url, idx) => (
+                    <img
+                      decoding="async"
+                      key={idx}
+                      src={url}
+                      alt={`Hasil ${idx + 1}`}
+                      className="max-h-[42vh] shrink-0 rounded-none shadow-[0_20px_50px_rgba(0,0,0,0.45)] block"
+                    />
+                  ))}
+                </div>
+
+                <div className="flex flex-col gap-2.5 max-w-xs w-full mx-auto">
+                  {pendingPhotos[0] && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => shareToSocial(pendingPhotos[0])}
+                        className="w-full py-3.5 px-5 bg-white text-[#1C1917] text-xs font-semibold uppercase tracking-[0.18em] rounded-none shadow-xl cursor-pointer"
+                      >
+                        Bagikan ke Instagram
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadToDevice(pendingPhotos[0], guestName, "result_primary")}
+                        className="relative w-full py-3 px-4 bg-white/20 backdrop-blur-md border border-white/35 text-current text-xs font-semibold uppercase tracking-[0.16em] rounded-none shadow cursor-pointer overflow-hidden"
+                      >
+                        {downloadPctById["result_primary"] !== undefined
+                          ? `Menyimpan... ${downloadPctById["result_primary"]}%`
+                          : "Simpan ke Galeri"}
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setView("home")}
+                    className="w-full py-3 px-4 bg-white/15 backdrop-blur-md border border-white/30 text-current text-xs font-semibold uppercase tracking-[0.16em] rounded-none shadow cursor-pointer"
+                  >
+                    Lihat Dinding Kenangan
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+        </main>
+
+        {isWallHome && event.event_package !== "monitoring_live" && (
+          <div
+            style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
+            className="fixed bottom-0 inset-x-0 z-40 pointer-events-none px-4 pt-3"
+          >
+            <div className="pointer-events-auto max-w-sm mx-auto flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                disabled={isFrameLimitReached}
+                onClick={handleOpenFrameBooth}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-none bg-white text-[#1C1917] text-xs font-semibold uppercase tracking-[0.15em] shadow-xl disabled:opacity-45 cursor-pointer"
+              >
+                <IconFrame className="w-3.5 h-3.5" />
+                <span>{!isFrameLimitReached ? "Photobooth" : "Penuh"}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isMomentLimitReached}
+                onClick={handleOpenMomentCam}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-none bg-black/65 backdrop-blur-md border border-white/40 text-white text-xs font-semibold uppercase tracking-[0.15em] shadow-xl disabled:opacity-45 cursor-pointer"
+              >
+                <IconCamera className="w-3.5 h-3.5" />
+                <span>{!isMomentLimitReached ? "Moment" : "Penuh"}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {selectedAlbum && (() => {
+          const totalSlides = selectedAlbum.items.length;
+          const currentSlide =
+            selectedAlbum.items[Math.min(activeSlideIdx, Math.max(0, totalSlides - 1))] ||
+            selectedAlbum.items[0];
+          const isAudioPlaying = playingAudioId === selectedAlbum.groupKey;
+          const slideDownloadPct = currentSlide
+            ? downloadPctById[`slide_${currentSlide.id}`]
+            : undefined;
+
+          const handleDownloadSelected = async () => {
+            if (!selectedAlbum.isMine || !currentSlide) return;
+            if (slideDownloadPct !== undefined) {
+              cancelDownloadById(`slide_${currentSlide.id}`);
+              return;
+            }
+            const suffix = totalSlides > 1 ? `_${activeSlideIdx + 1}` : "";
+            await downloadToDevice(
+              currentSlide.photo_url,
+              `${selectedAlbum.guest_name}${suffix}`,
+              `slide_${currentSlide.id}`
+            );
+          };
+
+          const handleDeleteOwnedSlide = async () => {
+            if (!selectedAlbum.isMine || !currentSlide || isDeletingMemory) return;
+            if (confirmDeleteId !== currentSlide.id) {
+              setConfirmDeleteId(currentSlide.id);
+              return;
+            }
+            setIsDeletingMemory(true);
+            try {
+              await deleteDoc(doc(db, "memories", currentSlide.id));
+              setMemories((prev) => prev.filter((m) => m.id !== currentSlide.id));
+              setOwnedIds((prev) => {
+                const updated = prev.filter((id) => id !== currentSlide.id);
+                try {
+                  localStorage.setItem(`owned_${event.id}`, JSON.stringify(updated));
+                } catch {}
+                return updated;
+              });
+
+              setConfirmDeleteId(null);
+              if (totalSlides <= 1) {
+                setSelectedAlbumKey(null);
+              } else {
+                setActiveSlideIdx((prev) => Math.max(0, Math.min(prev, totalSlides - 2)));
+              }
+            } catch (err) {
+              console.error("Gagal menghapus kenangan:", err);
+            } finally {
+              setIsDeletingMemory(false);
+            }
+          };
+
+          return (
+            <div
+              onClick={() => {
+                if (audioPlayerRef.current) {
+                  audioPlayerRef.current.pause();
+                  setPlayingAudioId(null);
+                }
+                setConfirmDeleteId(null);
+                setSelectedAlbumKey(null);
+              }}
+              className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-md bg-[#FAF8F4] text-[#1C1917] rounded-none shadow-[0_28px_80px_rgba(0,0,0,0.65)] overflow-hidden my-auto"
+              >
+                <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-[#1C1917]/10">
+                  <div className="min-w-0">
+                    <p className="text-[9px] uppercase tracking-[0.22em] text-[#8C7A63]">
+                      {selectedAlbum.memory_type === "frame" ? "Studio Photobooth" : "Moment Tamu"}
+                    </p>
+                    <h3 className="text-base font-semibold text-[#1C1917] truncate">
+                      {selectedAlbum.guest_name}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (audioPlayerRef.current) {
+                        audioPlayerRef.current.pause();
+                        setPlayingAudioId(null);
+                      }
+                      setSelectedAlbumKey(null);
+                    }}
+                    aria-label="Tutup"
+                    className="px-3 py-1 rounded-full bg-[#1C1917]/5 hover:bg-[#1C1917]/10 text-[#1C1917] text-[11px] font-semibold cursor-pointer shrink-0"
+                  >
+                    Tutup
+                  </button>
+                </div>
+
+                <div className="relative bg-[#141312] flex items-center justify-center max-h-[52vh] overflow-hidden">
+                  {currentSlide && (
+                    <img
+                      src={getModalPreviewUrl(currentSlide)}
+                      alt={selectedAlbum.guest_name}
+                      draggable={false}
+                      onContextMenu={(e) => {
+                        if (!selectedAlbum.isMine) e.preventDefault();
+                      }}
+                      style={!selectedAlbum.isMine ? { WebkitTouchCallout: "none" } : undefined}
+                      className={`w-full h-auto max-h-[52vh] object-contain block select-none ${
+                        !selectedAlbum.isMine ? "pointer-events-none" : ""
+                      }`}
+                    />
+                  )}
+
+                  {totalSlides > 1 && (
+                    <div className="absolute inset-x-3 bottom-3 flex items-center justify-between pointer-events-none">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveSlideIdx((prev) => (prev - 1 + totalSlides) % totalSlides)
+                        }
+                        className="pointer-events-auto px-3 py-1 rounded-full bg-black/70 text-white text-[11px] border border-white/25 cursor-pointer"
+                      >
+                        ‹ Sebelumnya
+                      </button>
+                      <span className="px-2.5 py-0.5 rounded-full bg-black/70 text-white text-[10px]">
+                        {activeSlideIdx + 1} / {totalSlides}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveSlideIdx((prev) => (prev + 1) % totalSlides)
+                        }
+                        className="pointer-events-auto px-3 py-1 rounded-full bg-black/70 text-white text-[11px] border border-white/25 cursor-pointer"
+                      >
+                        Berikutnya ›
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-4 sm:p-5 space-y-3.5">
+                  {selectedAlbum.wish_note ? (
+                    <div className="p-3.5 bg-white border border-[#1C1917]/10 space-y-1">
+                      <p className="text-[9px] uppercase tracking-[0.2em] text-[#8C7A63]">
+                        Pesan &amp; Kesan
+                      </p>
+                      <p className="text-xs sm:text-sm text-[#1C1917] leading-relaxed break-words">
+                        “{selectedAlbum.wish_note}”
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#786D5F] text-center">
+                      Tidak ada pesan tertulis pada kenangan ini.
+                    </p>
+                  )}
+
+                  {selectedAlbum.audio_url && (
+                    <button
+                      type="button"
+                      onClick={(e) => toggleAudioPreview(selectedAlbum, e)}
+                      className={`w-full flex items-center justify-between px-4 py-3 border transition cursor-pointer ${
+                        isAudioPlaying
+                          ? "bg-[#7F2933] text-white border-[#7F2933]"
+                          : "bg-white text-[#1C1917] border-[#1C1917]/15 hover:bg-[#1C1917]/5"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <IconMic className="w-4 h-4" />
+                        <span className="text-xs font-semibold">
+                          {isAudioPlaying ? "Memutar Pesan Suara..." : "Dengarkan Pesan Suara"}
+                        </span>
+                      </div>
+                      <span className="text-[10px] uppercase tracking-wider opacity-80">
+                        {isAudioPlaying ? "Jeda" : "Putar"}
+                      </span>
+                    </button>
+                  )}
+
+                  <div className="flex flex-col gap-2 pt-1">
+                    {selectedAlbum.isMine ? (
+                      <button
+                        type="button"
+                        onClick={handleDownloadSelected}
+                        className="relative w-full py-3.5 px-5 bg-[#1C1917] text-[#FAF8F4] text-xs font-semibold uppercase tracking-[0.18em] rounded-none shadow-lg cursor-pointer overflow-hidden"
+                      >
+                        {slideDownloadPct !== undefined && (
+                          <span
+                            className="absolute inset-y-0 left-0 bg-white/25 transition-all duration-150"
+                            style={{ width: `${slideDownloadPct}%` }}
+                          />
+                        )}
+                        <span className="relative z-10">
+                          {slideDownloadPct !== undefined
+                            ? slideDownloadPct >= 100
+                              ? "Tersimpan • 100%"
+                              : `Mengunduh HD... ${slideDownloadPct}%`
+                            : "Simpan Foto ke Galeri (HD)"}
+                        </span>
+                      </button>
+                    ) : (
+                      <p className="text-[11px] text-[#786D5F] text-center py-1">
+                        Hanya pemilik foto yang dapat mengunduh atau menghapus kenangan ini.
+                      </p>
+                    )}
+
+                    {selectedAlbum.isMine && currentSlide && (
+                      <button
+                        type="button"
+                        disabled={isDeletingMemory}
+                        onClick={handleDeleteOwnedSlide}
+                        className={`w-full py-2.5 px-5 text-xs font-semibold uppercase tracking-[0.16em] rounded-none border transition cursor-pointer ${
+                          confirmDeleteId === currentSlide.id
+                            ? "bg-red-700 text-white border-red-700"
+                            : "bg-transparent text-red-700 border-red-700/35 hover:bg-red-700/10"
+                        } disabled:opacity-50`}
+                      >
+                        {isDeletingMemory
+                          ? "Menghapus Foto..."
+                          : confirmDeleteId === currentSlide.id
+                          ? totalSlides > 1
+                            ? "Ketuk Lagi untuk Hapus Slide Ini"
+                            : "Ketuk Lagi untuk Hapus Foto"
+                          : totalSlides > 1
+                          ? "Hapus Slide Ini"
+                          : "Hapus Foto Ini"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+    );
+  }
+
   return (
-    <div className="relative y2k-lime-shell min-h-[100dvh] w-full p-2 sm:p-4 overflow-x-hidden select-none">
+    <div className="theme-y2k relative y2k-lime-shell min-h-[100dvh] w-full p-2 sm:p-4 overflow-x-hidden select-none">
       <main
         className={`relative z-10 flex flex-col justify-between px-3 sm:px-6 pt-4 max-w-6xl mx-auto min-h-[calc(100dvh-1rem)] sm:min-h-[calc(100dvh-2rem)] rounded-[26px] border-[2.5px] border-[#141414] y2k-grid-paper shadow-[0_8px_0_#141414] overflow-hidden ${
           isWallHome ? "pb-32 sm:pb-36" : "pb-10"
@@ -1147,6 +1911,7 @@ export default function GuestExperience({
           {view === "frame-booth" && (
             <div className="max-w-xl w-full mx-auto">
               <PhotoboothStudio
+                theme="y2k"
                 coupleName={event.couple_name}
                 eventDate={event.event_date}
                 venue={event.venue}
@@ -1160,6 +1925,7 @@ export default function GuestExperience({
           {view === "moment-cam" && (
             <div className="max-w-md w-full mx-auto">
               <MomentCamera
+                theme="y2k"
                 maxAllowed={remainingMomentQuota}
                 onComplete={handleMomentCompleted}
                 onCancel={() => setView("home")}

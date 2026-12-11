@@ -32,6 +32,7 @@ export interface EventData {
   welcome_title?: string;
   welcome_subtitle?: string;
   welcome_mode?: "booth" | "moment";
+  ui_theme?: "editorial" | "y2k";
 }
 
 export interface SlotBox {
