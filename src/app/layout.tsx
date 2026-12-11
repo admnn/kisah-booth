@@ -1,14 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Shantell_Sans } from "next/font/google";
+import { Changa_One } from "next/font/google";
 import "./globals.css";
 
-const shantell = Shantell_Sans({
+const changaOne = Changa_One({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400"],
+  style: ["normal", "italic"],
   variable: "--font-main",
   display: "swap",
 });
-
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -20,11 +20,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "Kisah Booth",
   },
-  title: "Kisah Booth — Memory Wall & Audio Guestbook",
-  description: "Abadikan potret dan pesan suara abadi bersama kedua mempelai.",
+  title: "Kisah Booth — Photobooth & Memory Wall",
+  description: "Abadikan momen seru dan tinggalkan pesan suara untuk kedua mempelai.",
 };
 
 export default function RootLayout({
@@ -33,8 +33,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="id" className={shantell.variable}>
-      <body className="bg-[#FAF8F4] text-[#1E1C1A] antialiased selection:bg-[#1E1C1A] selection:text-[#FAF8F4]">
+    <html lang="id" className={changaOne.variable}>
+      <body className="bg-[#B8F83B] text-[#141414] antialiased selection:bg-[#3B49DF] selection:text-[#B8F83B]">
         {children}
       </body>
     </html>
