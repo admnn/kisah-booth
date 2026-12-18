@@ -3,8 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
-import { getDownloadURL, ref, uploadString } from "firebase/storage";
-import { db, EventData, FrameTemplate, SlotBox, storage, StudioSession } from "@/lib/firebase";
+import { db, EventData, FrameTemplate, SlotBox, StudioSession } from "@/lib/firebase";
 import { IconArrowLeft, IconCamera, IconFrame, IconSparkle } from "@/components/LuxuryIcons";
 
 const BRIDGE_URL = "http://localhost:5515";
@@ -91,6 +90,35 @@ async function composeDynamicFrame(
   const previewDataUrl = pCanvas.toDataURL("image/jpeg", 0.82);
 
   return { pngDataUrl, previewDataUrl };
+}
+
+async function uploadToCloudinary(
+  dataUrl: string,
+  folder: string,
+  publicId: string
+): Promise<string> {
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+  if (!cloudName || !uploadPreset) {
+    throw new Error(
+      "NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME / NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET belum diisi di .env.local"
+    );
+  }
+  const form = new FormData();
+  form.append("file", dataUrl);
+  form.append("upload_preset", uploadPreset);
+  form.append("folder", folder);
+  form.append("public_id", publicId);
+
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+    method: "POST",
+    body: form,
+  });
+  const json = await res.json();
+  if (!res.ok || !json.secure_url) {
+    throw new Error(json?.error?.message || "Upload ke Cloudinary gagal");
+  }
+  return json.secure_url as string;
 }
 
 function generateSessionCode() {
@@ -312,23 +340,25 @@ export default function StudioKioskPage() {
       const sessionId = `${Date.now()}_${sessionCode}`;
       const basePath = `events/${event.id}/studio_sessions/${sessionId}`;
 
-      // 1. Upload hasil final berframe & preview
-      const finalRef = ref(storage, `${basePath}/framed_final.png`);
-      await uploadString(finalRef, composedPng, "data_url");
-      const framedUrl = await getDownloadURL(finalRef);
+      // 1. Upload hasil final berframe & preview ke Cloudinary
+      const framedUrl = await uploadToCloudinary(composedPng, basePath, "framed_final");
+      const previewUrl = await uploadToCloudinary(
+        composedPreview || composedPng,
+        basePath,
+        "framed_preview"
+      );
 
-      const previewRef = ref(storage, `${basePath}/framed_preview.jpg`);
-      await uploadString(previewRef, composedPreview || composedPng, "data_url");
-      const previewUrl = await getDownloadURL(previewRef);
-
-      // 2. Upload semua foto mentah per sesi
+      // 2. Upload semua foto mentah per sesi ke Cloudinary
       const rawUrls: string[] = [];
       const validShots = shots.filter(Boolean) as string[];
       for (let i = 0; i < validShots.length; i++) {
         setStatusMsg(`Menyimpan foto satuan ${i + 1}/${validShots.length}...`);
-        const rRef = ref(storage, `${basePath}/raw_${String(i + 1).padStart(2, "0")}.jpg`);
-        await uploadString(rRef, validShots[i], "data_url");
-        rawUrls.push(await getDownloadURL(rRef));
+        const url = await uploadToCloudinary(
+          validShots[i],
+          basePath,
+          `raw_${String(i + 1).padStart(2, "0")}`
+        );
+        rawUrls.push(url);
       }
 
       // 3. Silent print jika dipilih
@@ -372,7 +402,7 @@ export default function StudioKioskPage() {
       setStep("done");
     } catch (err) {
       console.error(err);
-      setStatusMsg("Gagal menyimpan sesi. Coba lagi.");
+      setStatusMsg(`Gagal menyimpan sesi: ${err instanceof Error ? err.message : String(err)}`);
       setStep("output");
     }
   };
