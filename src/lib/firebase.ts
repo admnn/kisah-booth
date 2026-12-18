@@ -50,6 +50,7 @@ export interface FrameTemplate {
   canvas_width?: number;
   canvas_height?: number;
   layer_mode?: "overlay" | "background";
+  fill_mode?: "unique" | "mirror";
   overlay_url: string | null;
   slots: SlotBox[];
 }
@@ -65,5 +66,22 @@ export interface MemoryItem {
   audio_url: string | null;
   memory_type?: "frame" | "moment";
   is_visible: boolean;
+  created_at: number;
+}
+
+export interface StudioSession {
+  id: string;
+  session_code: string;
+  event_id: string;
+  slug: string;
+  frame_id: string;
+  frame_name: string;
+  fill_mode: "unique" | "mirror";
+  framed_url: string;
+  preview_url: string;
+  raw_urls: string[];
+  output_mode: "print_and_softcopy" | "softcopy_only";
+  print_copies: number;
+  print_status: "pending" | "printed" | "skipped" | "failed";
   created_at: number;
 }
