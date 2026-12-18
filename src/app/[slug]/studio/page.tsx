@@ -580,7 +580,7 @@ export default function StudioKioskPage() {
                 <img
                   src={`${BRIDGE_URL}/liveview?t=${liveViewTick}`}
                   alt="DSLR Live View"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain bg-black"
                 />
               ) : (
                 <video
