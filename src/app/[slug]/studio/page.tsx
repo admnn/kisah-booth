@@ -529,7 +529,7 @@ export default function StudioKioskPage() {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-h-[68dvh] overflow-y-auto p-1">
+              <div className="flex flex-row gap-4 overflow-x-auto pb-4 px-2 snap-x snap-mandatory [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {frames.map((frame) => {
                   const totalSlots = frame.slots?.length || frame.shots || 4;
                   const poses =
@@ -541,7 +541,7 @@ export default function StudioKioskPage() {
                       key={frame.id}
                       type="button"
                       onClick={() => handleChooseFrame(frame)}
-                      className={`p-3 rounded-2xl flex flex-col items-center gap-2.5 text-center transition cursor-pointer ${
+                      className={`shrink-0 snap-center w-52 sm:w-56 p-3 rounded-2xl flex flex-col items-center gap-2.5 text-center transition cursor-pointer ${
                         isY2K
                           ? "y2k-card hover:-translate-y-1"
                           : "bg-white border border-[#1C1917]/15 shadow-md hover:shadow-xl"
@@ -575,7 +575,7 @@ export default function StudioKioskPage() {
 
         {step === "capture" && selectedFrame && (
           <div className="w-full grid grid-cols-1 md:grid-cols-[1fr_240px] gap-5 items-center animate-enter">
-            <div className="relative w-full aspect-[3/2] max-h-[66dvh] bg-black rounded-3xl overflow-hidden border-2 border-[#141414] flex items-center justify-center mx-auto">
+            <div className="relative w-full max-w-4xl aspect-[3/2] shrink-0 bg-black rounded-3xl overflow-hidden border-2 border-[#141414] shadow-2xl flex items-center justify-center mx-auto">
               {cameraConnected ? (
                 <img
                   src={`${BRIDGE_URL}/liveview?t=${liveViewTick}`}
